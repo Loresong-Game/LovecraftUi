@@ -75,15 +75,18 @@ export class RecipeBrowser extends UINode {
       rowH: 26,
       renderRow: (node, item) => {
         if (!node._icon) {
+          node._marker = new QuadNode({ color: COLORS.accent });
+          node._marker.setRect(0, 3, 3, 20);
           node._icon = new QuadNode({});
-          node._icon.setRect(4, 4, 18, 18);
+          node._icon.setRect(6, 4, 18, 18);
           node._t = new TextNode('', { size: 12, shadow: SHADOW });
           node._t.setPos(28, 5);
-          node.add(node._icon, node._t);
+          node.add(node._marker, node._icon, node._t);
           node.interactive = true;
           node.on('click', () => { if (node._item) this.select(node._item.id); });
         }
         node._item = item;
+        node._marker.visible = item === this._selected;
         node._icon.setTexture(iconTex(item.icon ?? item.out.id));
         node._t.setText(item.label ?? item.id);
         node._t.setColor(this._craftable(item, 1) ? COLORS.text : COLORS.textDisabled);
@@ -113,6 +116,7 @@ export class RecipeBrowser extends UINode {
 
   select(id) {
     this._selected = this.recipes.find((r) => r.id === String(id)) ?? null;
+    this.list.refresh();
     this._paintDetail();
     return this;
   }

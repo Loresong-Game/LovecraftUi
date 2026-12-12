@@ -16,7 +16,7 @@ import { createCanvasTexture, texScale } from '../texgen.js';
 import { ClipRegion } from '../clip.js';
 import { clamp, contentRect } from '../layout.js';
 import { VBox } from '../layoutbox.js';
-import { commitChange, setNodeDisabled, requireEngine, widgetsEngine, uisound, Button, EldTooltip } from './widgets.js';
+import { commitChange, setNodeDisabled, requireEngine, widgetsEngine, uisound, Button, EldTooltip, paintButtonFace } from './widgets.js';
 import { EldPopup } from './windows.js';
 import { animateIn, animateOut, stagger, isReducedMotion } from '../animate.js';
 import { str } from '../strings.js';
@@ -51,10 +51,6 @@ export class MenuList extends VBox {
         font: FONTS.header, size: 16, smallCaps: true, letterSpacing: 2,
         color: item.disabled ? COLORS.textMuted : COLORS.accent, shadow: SHADOW,
       });
-      // the SELECTED row already wears the hover face, so entering IT would
-      // read silent — the wash channel carries that case (the checked-Toggle rule)
-      const wash = new QuadNode({ color: COLORS.accent, opacity: 0 });
-      wash.auditAllow('overlap', 'containment'); // interaction-state art at the widget
       // A LOCKED ROW WEARS A PADLOCK. A dimmed label plus a hover tooltip is not an
       // affordance: on a dark stone button, muted-vs-accent is nearly invisible, and a
       // reason you must hover for and WAIT for is a reason nobody reads. A user hit
@@ -62,8 +58,8 @@ export class MenuList extends VBox {
       // Sanity passes 65, and it read as a button that simply did not work.
       const lock = new QuadNode({ texture: tex('lock.locked') });
       lock.visible = !!item.disabled;
-      row.add(bg, label, wash, lock);
-      row._bg = bg; row._label = label; row._wash = wash; row._lock = lock;
+      row.add(bg, label, lock);
+      row._bg = bg; row._label = label; row._lock = lock;
       row._pressed = false; row._hovered = false;
       row.setSize(w, MENU_ROW_H);
       // hover MOVES THE SELECTION and the selection stays where you left it —
@@ -72,15 +68,15 @@ export class MenuList extends VBox {
       row.auditAllow('restore');
       row.onLayout = () => {
         bg.setRect(0, 0, row.w, row.h);
-        const press = row._pressed ? 2 : 0;
+        const press = row._pressed ? 1 : 0;
         // the padlock seats inside the BUTTON FRAME's content box, not at a guessed
         // inset — at a flat 14px it spilled the box by 6px (one containment violation)
         const cr = contentRect(bg.frame, row.w, row.h);
         const lockW = lock.visible ? 26 : 0;
         label.setPos(
           Math.round((row.w - lockW - label.w) / 2) + lockW,
-          Math.round((MENU_ROW_H - 6 - label.h) / 2) + press);
-        lock.setRect(cr.x + 4, Math.round((MENU_ROW_H - 6 - 20) / 2) + press, 20, 20);
+          Math.round((MENU_ROW_H - 2 - label.h) / 2) + press);
+        lock.setRect(cr.x + 4, Math.round((MENU_ROW_H - 2 - 20) / 2) + press, 20, 20);
       };
       if (!item.disabled) this._wireRow(row, i);
       else this._lockRow(row, i);
@@ -203,17 +199,10 @@ export class MenuList extends VBox {
   _paint() {
     this._rows.forEach((row, i) => {
       const item = this.items[i];
-      const lit = i === this.index;
-      const state = item.disabled ? 'disabled' : row._pressed ? 'pressed' : lit ? 'hover' : 'normal';
-      row._bg.setFrame(frame(`button.${state}`));
-      // the wash speaks where the lit face can't: hovering the already-selected row
-      // (the LIST-level seal douses too — a parked cursor gets no leave; B1 sweep).
-      // closest(): an ANCESTOR seal must douse exactly like the own flag
-      row._wash.setBaseOpacity(!this.closest((n) => n.disabled === true) && !item.disabled && lit && row._hovered && !row._pressed ? METRICS.washHover : 0);
-      // disabled rows read at textMuted: the disabled token passes on abyss1
-      // but 3.93:1 on the slab face — the darker button.disabled frame carries the
-      // disabled look, the label stays legible (the surface-fitness lesson)
-      row._label.setColor(item.disabled ? COLORS.textDisabled : lit ? COLORS.accent : COLORS.bone);
+      paintButtonFace(row._bg, row._label, {
+        selected: i === this.index, disabled: this.disabled || item.disabled, pressed: row._pressed,
+        hover: row._hovered && !this.closest((n) => n.disabled === true),
+      });
     });
     this.invalidateLayout();
   }

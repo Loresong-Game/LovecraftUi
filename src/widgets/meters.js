@@ -13,7 +13,7 @@ import { TextNode } from '../text.js';
 import { COLORS, FONTS, METRICS } from '../theme.js';
 import { createCanvasTexture, texScale } from '../texgen.js';
 import { clamp } from '../layout.js';
-import { commitChange, setNodeDisabled, requireEngine, widgetsEngine, uisound } from './widgets.js';
+import { commitChange, setNodeDisabled, requireEngine, widgetsEngine, uisound, paintButtonFace } from './widgets.js';
 import { isReducedMotion } from '../animate.js';
 import { str } from '../strings.js';
 
@@ -433,7 +433,7 @@ export class BigTimer extends UINode {
 // ---------------- StarRating ----------------
 // Whole stars (halves are per the cut line). Click the k-th star to set k;
 // clicking the current value clears to zero (the toggle idiom); Left/Right adjust
-// from keyboard focus. The glyphs are text — zero assets, house shadow.
+// from keyboard focus.
 
 export class StarRating extends UINode {
   // opts: { value = 0, max = 5, onChange }
@@ -445,7 +445,7 @@ export class StarRating extends UINode {
     this.onChange = opts.onChange ?? null;
     this._stars = [];
     for (let i = 0; i < this.max; i++) {
-      const s = new TextNode('★', { size: 18, color: COLORS.textDisabled, shadow: SHADOW });
+      const s = new QuadNode({ texture: tex('star.empty') });
       this._stars.push(s);
       this.add(s);
     }
@@ -471,6 +471,7 @@ export class StarRating extends UINode {
     this.on('click', (e) => {
       if (this.disabled || this.closest((n) => n.disabled === true)) { e.stopPropagation(); return; }
       const at = clamp(Math.floor((e.x - this.worldX) / (this.worldScale || 1) / 22) + 1, 1, this.max);
+      this._hoverAt = -1;
       this.setValue(at === this.value ? 0 : at, { silent: false });
     });
     this.on('keydown', (e) => {
@@ -478,16 +479,18 @@ export class StarRating extends UINode {
       const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
       if (!d) return;
       e.preventDefault();
+      this._hoverAt = -1;
       this.setValue(clamp(this.value + d, 0, this.max), { silent: false });
+      this._paint();
     });
   }
 
   _paint() {
     for (let i = 0; i < this.max; i++) {
-      const lit = this._hoverAt > 0 ? i < this._hoverAt : i < this.value;
-      const preview = this._hoverAt > 0 && i < this._hoverAt && i >= this.value;
-      this._stars[i].setColor(this.disabled ? COLORS.textDisabled
-        : preview ? COLORS.quest : lit ? COLORS.accent : COLORS.textDisabled);
+      const preview = this._hoverAt > 0;
+      const lit = i < (preview ? this._hoverAt : this.value);
+      const state = !lit ? 'empty' : this.disabled ? 'disabled' : preview ? 'preview' : 'filled';
+      this._stars[i].setTexture(tex('star.' + state));
     }
   }
 
@@ -500,14 +503,14 @@ export class StarRating extends UINode {
   }
 
   setDisabled(v) {
-    // dedicated disabled art (_paint recolors to textDisabled) — skip the generic
-    // dim or the stars double-dim (the SegmentedControl sibling passes this too)
+    // Read-only awards still show the earned count in solid brass.
     setNodeDisabled(this, v, { dim: false });
+    this._hoverAt = -1;
     this._paint();
   }
 
   onLayout() {
-    for (let i = 0; i < this.max; i++) this._stars[i].setPos(2 + i * 22, 2);
+    for (let i = 0; i < this.max; i++) this._stars[i].setRect(i * 22, 1, 22, 22);
   }
 }
 
@@ -542,14 +545,9 @@ export class SegmentedControl extends UINode {
       const bg = new NineSliceNode(frame('button.normal'));
       const label = labels[i];
       label.auditAllow('containment'); // the face-label ruling: centered on the slab
-      // the SELECTED segment wears the pressed face at rest, so its hover and
-      // press would vanish — the wash channel carries them (the checked-Toggle rule)
-      const wash = new QuadNode({ color: COLORS.accent, opacity: 0 });
-      wash.auditAllow('overlap', 'containment'); // interaction-state art at the widget
-      seg.add(bg, label, wash);
-      seg._bg = bg; seg._label = label; seg._wash = wash; seg._hover = false; seg._pressed = false;
+      seg.add(bg, label);
+      seg._bg = bg; seg._label = label; seg._hover = false; seg._pressed = false;
       seg.setRect(i * segW, 0, segW, 30);
-      wash.setRect(0, 0, segW, 30);
       // C7 (X02/X05): hover ART and SOUND seal TOGETHER — hover delivers into
       // sealed subtrees, so the segment's own closest() gate covers both
       seg.on('pointerenter', () => {
@@ -587,13 +585,10 @@ export class SegmentedControl extends UINode {
     for (let i = 0; i < this._segs.length; i++) {
       const seg = this._segs[i];
       const selected = this.options[i].value === this.value;
-      const state = this.disabled ? 'disabled' : selected || seg._pressed ? 'pressed' : seg._hover ? 'hover' : 'normal';
-      seg._bg.setFrame(frame(`button.${state}`));
-      seg._label.setColor(this.disabled ? COLORS.textDisabled : selected ? COLORS.accent : COLORS.textMuted);
-      // the wash speaks where the frame can't: hover/press on the selected face
-      seg._wash.setBaseOpacity(this.disabled ? 0
-        : (seg._pressed && selected) ? METRICS.washPress
-        : (seg._hover && selected) ? METRICS.washHover : 0);
+      if (this.disabled) seg._pressed = seg._hover = false;
+      paintButtonFace(seg._bg, seg._label, {
+        selected, pressed: seg._pressed, hover: seg._hover, disabled: this.disabled,
+      });
     }
     this.invalidateLayout();
   }
@@ -618,8 +613,8 @@ export class SegmentedControl extends UINode {
     this._segs.forEach((seg, i) => {
       seg.setRect(i * segW, 0, segW, this.h);
       seg._bg.setRect(0, 0, segW, this.h);
-      const press = (seg._pressed || this.options[i].value === this.value) && !this.disabled ? 1 : 0;
-      seg._label.setPos(Math.round((segW - seg._label.w) / 2), Math.round((this.h - 4 - seg._label.h) / 2) + press);
+      const press = seg._pressed && !this.disabled ? 1 : 0;
+      seg._label.setPos(Math.round((segW - seg._label.w) / 2), Math.round((this.h - 2 - seg._label.h) / 2) + press);
     });
   }
 }

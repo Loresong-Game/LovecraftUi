@@ -6,11 +6,11 @@
 // lands) or dispose() directly.
 
 import { UINode } from '../node.js';
-import { QuadNode, Accent3DNode } from '../primitives.js';
+import { QuadNode } from '../primitives.js';
 import { TextNode } from '../text.js';
 import { COLORS, FONTS } from '../theme.js';
 import { ProgressBar, requireEngine } from './widgets.js';
-import { makeOrbMesh } from '../fx.js';
+import { makeOrbMesh, orbAccent } from '../fx.js';
 import { str } from '../strings.js';
 
 export class LoadingVeil extends UINode {
@@ -22,11 +22,7 @@ export class LoadingVeil extends UINode {
     this.scrim = new QuadNode({ color: COLORS.voidBlack, opacity: 0.92 });
     // The orb wears the sanity void-purple; its liquid level IS the progress.
     this.orb = makeOrbMesh(44, COLORS.manaBot, COLORS.manaTop);
-    this.accent = new Accent3DNode({});
-    this.accent.content.add(this.orb.mesh);
-    this.orb.mesh.position.set(44, -44, 0);
-    this.orb.mesh.scale.z = 0.5; // stay within the accent z-slab (the Globe idiom)
-    this.accent.setSize(88, 88);
+    this.accent = orbAccent(this.orb, 44);
     this.titleText = new TextNode(opts.title ?? str('veilTitle'), {
       font: FONTS.header, size: 15, smallCaps: true, letterSpacing: 2, color: COLORS.bone,
       shadow: { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 },

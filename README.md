@@ -51,6 +51,7 @@ Requires WebGL2 (every current browser). No npm, no bundler — ES modules serve
 | `assets/icons/` | Optional icon pack with 60 sheets and `manifest.mjs` |
 | `examples/` | Standalone pages, linked from `examples/index.html` |
 | `examples/shared/` | Demo fonts, boot helpers, illustration loaders and camp icon painters |
+| `scripts/stage-site.mjs` | Prepares the static website from the current commit for publication |
 | `docs/GUIDE.md`, `API.md`, `COOKBOOK.md` | Construction guide, widget reference and composition recipes |
 | `docs/THEMING.md`, `STYLE.md` | Tokens, seed offsets, strings and design conventions |
 | `docs/EXTENDING.md`, `GALLERY.md` | Extension guide and demo index |
@@ -202,8 +203,8 @@ documented in **docs/API.md**.
 
 `Button(text, {onClick, disabled, minWidth, toggle, checked, onChange})` with `setText(t)`
 (re-sizes to fit, never smaller than `minWidth`) and `setDisabled(v)`; `toggle: true` makes
-a LATCHED button (`checked`, `setChecked(v, {silent})`, `change {checked}` — the pressed
-stone at rest while checked) · `IconButton(kind, {onClick, disabled})` — `kind` is any
+a latched button (`checked`, `setChecked(v, {silent})`, `change {checked}`). A light face
+marks the selection after release. `IconButton(kind, {onClick, disabled})` — `kind` is any
 generated icon id: chrome icons `cogwheel|puzzle|rows|save|tune` resolve first (`ui.*`), then
 ability icons (`icon.*`, ids in the `ABILITY_ICON_IDS` export; no active variant, so hover uses
 the base art + scale) — with `setIcon(kind)` and `setDisabled(v)` ·
@@ -973,9 +974,10 @@ holds the warn tint · `ResourceBar({chips, gap})` — the row composite; `.chip
 array · `BigTimer({seconds, warnAt, urgentAt, size, running})` — a mono M:SS countdown
 with STATIC urgency color tiers (nothing pulses), `start()/stop()`, and a `timeout {}`
 event exactly once at zero (re-arming via setValue resets the latch) ·
-`StarRating({value, max})` — whole stars; click the k-th to set k, click the value to
-clear, Left/Right adjust from focus · `SegmentedControl({options, value, width})` —
-adjacent stone buttons, exactly one selected; Left/Right walk from focus (clamped, no
+`StarRating({value, max})` — gold stars show the saved value, outlines show empty
+stars and the theme accent previews a new rating. Click the current value to clear.
+Left/Right adjust from focus. `SegmentedControl({options, value, width})` —
+adjacent stone buttons, exactly one selected. Left/Right walk from focus (clamped, no
 wrap); `setValue` by option value returns false on unknowns; without `width` the segments
 size to the widest label (never under the 56px pitch) · `SpeedControl({value})`
 — the pause/1×/2×/3× tempo preset.
@@ -1146,6 +1148,18 @@ The widget examples and games use the same frame painters in `src/art.js`.
 `examples/shared/game-ui.js` loads the demo fonts and the selected icon aliases.
 `examples/shared/illustration.js` handles scenes and portraits. Missing artwork
 leaves the functional controls and their fallback graphics available.
+
+Try the [liquid orbs](examples/demo.html#orbs) to see the health and mana
+colors inside the glass. The same shader drives the combat HUD and loading veil.
+
+## Website releases
+
+From the repository root, run `node scripts/stage-site.mjs` with Git, tar and
+an HTTPS GitHub origin. Publish only the directory it prints. It contains the
+public files from `HEAD`, the source redirects and a release identifier on
+module, stylesheet and artwork URLs. This lets a returning browser load all
+the controls from the same release. Local development still uses the files
+directly, as described in Quick Start.
 
 ---
 

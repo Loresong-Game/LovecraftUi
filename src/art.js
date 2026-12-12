@@ -144,26 +144,54 @@ function control(glyph, hover) {
   };
 }
 
+// A selected choice is a light enamel inlay. Its bezel stays fixed as the
+// nine-slice center stretches, even on the narrow speed keys.
+function selectedButton(g, w, h, state) {
+  const down = state === 'selectedPressed', hover = state === 'selectedHover';
+  const off = state === 'selectedDisabled';
+  const enamel = off ? COLORS.stoneHi : COLORS.accent;
+  const face = ramp(g, h, down ? [COLORS.verdigris, enamel, enamel]
+    : [hover ? COLORS.textBright : shade(enamel, .45), hover ? shade(enamel, .35) : enamel, shade(enamel, -.18)]);
+  rim(g, w, h, 0, 6, COLORS.voidBlack, 0);
+  rim(g, w, h, 1.5, 5, enamel);
+  rim(g, w, h, 3, 4, face, 0);
+  line(g, down ? COLORS.moss : COLORS.textBright, 1, 8, 3.5, w - 8, 3.5);
+  line(g, COLORS.moss, 1, 8, h - 3.5, w - 8, h - 3.5);
+  corners(g, w, h, () => {
+    path(g, [5, 10, 5, 7, 7, 5, 10, 5]);
+    g.fillStyle = COLORS.mossDark;
+    g.fill();
+  });
+}
+
 function button(state) {
   return (g, w, h) => {
+    if (state.startsWith('selected')) return selectedButton(g, w, h, state);
     const hover = state === 'hover', down = state === 'pressed', off = state === 'disabled';
-    const top = down ? COLORS.abyss1 : hover ? COLORS.moss : off ? COLORS.divider : COLORS.stoneMid;
-    const face = off ? COLORS.abyss1 : down || hover ? COLORS.moss : COLORS.mossDark;
-    const edge = off ? COLORS.border : down ? COLORS.accent : hover ? COLORS.accent : metal(g, h);
+    if (down) {
+      rim(g, w, h, .5, 6, COLORS.voidBlack, 0);
+      rim(g, w, h, 1.5, 5, ramp(g, h, [COLORS.brassShadow, COLORS.brass, COLORS.brassLight]));
+      rim(g, w, h, 3, 4, ramp(g, h, [COLORS.abyss0, COLORS.mossDark, COLORS.moss]), 0);
+      line(g, COLORS.accentBorder, 1, 8, h - 3.5, w - 8, h - 3.5);
+      return;
+    }
+    const top = hover ? COLORS.verdigris : off ? COLORS.divider : COLORS.stoneMid;
+    const face = off ? COLORS.abyss1 : hover ? COLORS.moss : COLORS.mossDark;
+    const edge = off ? COLORS.border : hover ? COLORS.accent : metal(g, h);
     rim(g, w, h, .5, 6, COLORS.voidBlack, 0);
-    rim(g, w, h, 1, 6, ramp(g, h, [top, face, down ? COLORS.mossDark : COLORS.stoneDark]), 0);
+    rim(g, w, h, 1, 6, ramp(g, h, [top, face, COLORS.stoneDark]), 0);
     rim(g, w, h, 1.5, 5, edge);
-    rim(g, w, h, 3.5, 4, off || down ? COLORS.panel : COLORS.accentFaint);
+    rim(g, w, h, 3.5, 4, off ? COLORS.panel : COLORS.accentFaint);
     if (off) return;
     corners(g, w, h, () => {
-      const inlay = hover ? COLORS.brassLight : down ? COLORS.accent : COLORS.brass;
+      const inlay = hover ? COLORS.brassLight : COLORS.brass;
       line(g, inlay, 1, 17, 3.5, 8, 3.5, 3.5, 8);
       line(g, COLORS.panelDeep, 1, 13, 5.5, 9, 5.5, 5.5, 9);
       lozenge(g, 8, 8, 1.5, inlay);
     });
     // Engraved light along the bevel and shadow beneath the lip.
-    line(g, down ? COLORS.panelDeep : COLORS.accentBorder, 1, 9, 4.5, w - 9, 4.5);
-    line(g, COLORS.panelDeep, down ? 1 : 2, 9, h - 5, w - 9, h - 5);
+    line(g, COLORS.accentBorder, 1, 9, 4.5, w - 9, 4.5);
+    line(g, COLORS.panelDeep, 2, 9, h - 5, w - 9, h - 5);
   };
 }
 function field(state) {
@@ -224,25 +252,49 @@ function jewel(g, x, y, r, lit) {
 }
 function tickbox(state, radio) {
   return (g, w, h) => {
-    const checked = state === 'checked';
-    const edge = checked ? COLORS.brass : state === 'hover' ? COLORS.accent : COLORS.borderLight;
-    const fill = state === 'normal' ? COLORS.abyss0 : COLORS.mossDark;
+    const checked = state.startsWith('checked');
+    const hover = state === 'hover' || state === 'checkedHover';
+    const press = state === 'pressed' || state === 'checkedPressed';
+    const edge = hover ? COLORS.textBright : checked || press ? COLORS.accent : COLORS.stoneHi;
+    const fill = press ? COLORS.verdigris : hover ? COLORS.moss : COLORS.abyss0;
+    const enamel = ramp(g, h, [hover ? COLORS.textBright : shade(COLORS.accent, .4),
+      hover ? shade(COLORS.accent, .45) : COLORS.accent, press ? COLORS.moss : COLORS.verdigris]);
     if (radio) {
-      disc(g, 10, 10, 9, fill);
-      disc(g, 10, 10, 8.5, edge);
-      disc(g, 10, 10, 7, fill);
-      if (checked) {
-        g.shadowColor = COLORS.accent; g.shadowBlur = 4;
-        disc(g, 10, 10, 4, COLORS.accent);
-      }
+      disc(g, 10, 10, 10, COLORS.voidBlack);
+      disc(g, 10, 10, 9.5, edge);
+      disc(g, 10, 10, checked ? 7.5 : 8, checked ? COLORS.abyss0 : fill);
+      if (checked) disc(g, 10, 10, press ? 4 : hover ? 6 : 5.5, enamel);
     } else {
-      rim(g, w, h, 2, 3, fill, 0);
-      rim(g, w, h, 2.5, 3, edge, 1.4);
+      rim(g, w, h, 1, 4, COLORS.voidBlack, 0);
+      rim(g, w, h, 2, 3, checked ? enamel : fill, 0);
+      rim(g, w, h, 2.75, 3, edge, 1.5);
       if (checked) {
-        g.shadowColor = COLORS.accent; g.shadowBlur = 3;
-        line(g, COLORS.accent, 2.4, 6.5, 11.5, 10.5, 16, 18, 8);
+        g.lineJoin = 'round';
+        g.lineCap = 'round';
+        if (press) g.translate(0, 1);
+        line(g, COLORS.inkParchment, 2.8, 6.5, 12, 10.5, 16, 17.5, 8);
       }
     }
+  };
+}
+
+function ratingStar(state) {
+  return (g, w, h) => {
+    const empty = state === 'empty', preview = state === 'preview', disabled = state === 'disabled';
+    const color = preview ? COLORS.accent : disabled ? COLORS.brass : COLORS.talentGold;
+    const points = [];
+    for (let i = 0; i < 10; i++) {
+      const a = i * tau / 10, r = i % 2 ? 4.6 : 9.5;
+      points.push(w / 2 + Math.sin(a) * r, h / 2 + .5 - Math.cos(a) * r);
+    }
+    path(g, points);
+    g.closePath();
+    g.lineJoin = 'round';
+    g.fillStyle = empty ? COLORS.abyss1 : disabled ? color : ramp(g, h, [COLORS.textBright, color, shade(color, -.18)]);
+    g.fill();
+    g.lineWidth = empty ? 1.4 : 1;
+    g.strokeStyle = empty ? COLORS.stoneHi : color;
+    g.stroke();
   };
 }
 
@@ -283,6 +335,26 @@ function bezel(g, w, h) {
   }
 }
 
+// Narrow engraved bezel around the glass. Its inner lip overlaps the
+// projected sphere by one pixel at the standard 88px diameter.
+function globeRing(g, w, h) {
+  const r = w / 2;
+  const lip = ramp(g, h, [COLORS.brassLight, COLORS.brassShadow, COLORS.brass, COLORS.brassShadow, COLORS.brassLight]);
+  g.translate(r, r);
+  disc(g, 0, 0, 45, COLORS.voidBlack, 6);
+  disc(g, 0, 0, 46.5, lip, 1.5);
+  disc(g, 0, 0, 43.5, lip, 1);
+  for (let i = 0; i < 48; i++) {
+    if (i % 12 === 0) {
+      lozenge(g, 0, 44.5, 5, COLORS.voidBlack, 3.5);
+      lozenge(g, 0, 44.5, 4, COLORS.brass, 3);
+      lozenge(g, 0, 44.5, 2, COLORS.brassLight, 1.5);
+    } else if (i % 6 === 0) disc(g, 0, 45, 1.4, COLORS.brassLight);
+    else line(g, COLORS.brassShadow, 1, 0, 44, 0, 46);
+    g.rotate(tau / 48);
+  }
+}
+
 // ---------- registration entry ----------
 export function generateCoreArt(reg) {
   reg.makeFrame('window.frame', 128, 128, 16, tablet);
@@ -291,7 +363,7 @@ export function generateCoreArt(reg) {
     reg.make(`window.btn.${kind}`, 28, 28, control(kind, false));
     reg.make(`window.btn.${kind}.hover`, 28, 28, control(kind, true));
   }
-  for (const s of ['normal', 'hover', 'pressed', 'disabled']) {
+  for (const s of ['normal', 'hover', 'pressed', 'disabled', 'selected', 'selectedHover', 'selectedPressed', 'selectedDisabled']) {
     reg.makeFrame(`button.${s}`, 128, 44, { t: 10, r: 20, b: 16, l: 20 }, button(s));
   }
   for (const s of ['normal', 'hover', 'focus']) reg.makeFrame(`field.${s}`, 96, 36, 8, field(s));
@@ -325,10 +397,11 @@ export function generateCoreArt(reg) {
     rim(g, w, h, 1, 6, COLORS.accent, 2);
   });
 
-  for (const s of ['normal', 'hover', 'checked']) {
+  for (const s of ['normal', 'hover', 'pressed', 'checked', 'checkedHover', 'checkedPressed']) {
     reg.make(`toggle.${s}`, 24, 24, tickbox(s, false));
     reg.make(`radio.${s}`, 20, 20, tickbox(s, true));
   }
+  for (const s of ['empty', 'filled', 'preview', 'disabled']) reg.make(`star.${s}`, 22, 22, ratingStar(s));
   reg.makeFrame('slider.track', 128, 20, { t: 0, r: 16, b: 0, l: 16 }, (g, w) => {
     line(g, COLORS.border, 6, 10, 10, w - 10, 10);
     line(g, COLORS.voidBlack, 4, 10, 10, w - 10, 10);
@@ -427,6 +500,7 @@ export function generateCoreArt(reg) {
 
   reg.make('unitframe.bg', 250, 90, tablet);
   reg.make('avatar.ring', 62, 62, bezel);
+  reg.make('globe.ring', 96, 96, globeRing);
   reg.make('level.badge', 26, 26, (g, w, h) => {
     disc(g, 13, 13, 12, COLORS.abyss1);
     disc(g, 13, 13, 11, metal(g, h), 1.5);

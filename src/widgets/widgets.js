@@ -89,6 +89,17 @@ export function snapStep(v, min, step) {
   return Math.round(stepped * p) / p;
 }
 
+// Press and selection are independent. Ink and shadow follow the enamel
+// face, including while a selected option is hovered, pressed or disabled.
+export function paintButtonFace(bg, label, { selected, pressed, hover, disabled }) {
+  const state = selected
+    ? disabled ? 'selectedDisabled' : pressed ? 'selectedPressed' : hover ? 'selectedHover' : 'selected'
+    : disabled ? 'disabled' : pressed ? 'pressed' : hover ? 'hover' : 'normal';
+  bg.setFrame(frame('button.' + state));
+  label.style.shadow = selected ? null : METRICS.textShadow;
+  label.setColor(selected ? COLORS.inkParchment : disabled ? COLORS.textDisabled : hover ? COLORS.textBright : COLORS.bone);
+}
+
 // ---------------- Button ----------------
 
 export class Button extends UINode {
@@ -96,40 +107,24 @@ export class Button extends UINode {
     super({ interactive: true });
     this.focusable = true;
     this.disabled = opts.disabled ?? false;
-    // a LATCHED button — toggle:true gives it .checked / setChecked and a change
-    // event; the checked face is the pressed stone at rest, with hover and press riding
-    // the wash (the rule a SegmentedControl's selected face already follows)
     this.toggle = opts.toggle === true;
     this.checked = this.toggle && opts.checked === true;
     this.onChange = opts.onChange ?? null;
-    // a button CONSTRUCTED disabled must present dead at first
-    // paint — the frame used to mount 'normal' unconditionally, so a disabled
-    // button stood popped-up and clickable until the first hover ran _refresh
-    this.frame = new NineSliceNode(frame(this.disabled ? 'button.disabled' : this.checked ? 'button.pressed' : 'button.normal'));
+    this.frame = new NineSliceNode(frame('button.normal'));
     this.label = new TextNode(text, {
-      // textDisabled for the disabled face: the audit now honors WCAG
-      // 's inactive-component exemption, so the "textMuted because the
-      // disabled token fails 4.5:1" compromise is retired - a dead face is
-      // ALLOWED to be dim, and dim is what makes it read dead.
-      font: FONTS.header, size: 15, color: this.disabled ? COLORS.textDisabled : COLORS.bone,
-      smallCaps: true, letterSpacing: 1, shadow: { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 },
+      font: FONTS.header, size: 15, color: COLORS.bone,
+      smallCaps: true, letterSpacing: 1, shadow: METRICS.textShadow,
     });
     // a button's label is its FACE — centered on the
     // slab, not fitted inside the 9-slice band insets (which describe fixed art
     // regions, not a content box). Short buttons would otherwise flag containment.
     this.label.auditAllow('containment');
     this.add(this.frame, this.label);
-    // the wash exists only in toggle mode: a plain Button adds no node and no declaration
-    this.wash = null;
-    if (this.toggle) {
-      this.wash = new QuadNode({ color: COLORS.accent, opacity: 0 });
-      this.wash.auditAllow('overlap', 'containment'); // interaction-state art at the widget
-      this.add(this.wash);
-    }
     this._minW = opts.minWidth ?? 120;
     this.setSize(Math.max(this._minW, Math.ceil(this.label.w) + 52), opts.height ?? 38);
     this._pressed = false;
     this._hover = false;
+    this._refresh();
 
     // B10: the seal quiets the VOICE too — hover still delivers into disabled subtrees
     // by design (tooltips), so the sound needs its own closest(disabled) gate
@@ -170,28 +165,20 @@ export class Button extends UINode {
 
   setDisabled(v) {
     setNodeDisabled(this, v, { dim: false }); // dedicated frame/label art below
-    // textDisabled (the textMuted compromise is retired with the
- // audit's WCAG inactive exemption): the flat sunken button.disabled
-    // frame AND a genuinely dim glyph together make a dead control unmistakable
-    // beside a live one - the pager report's whole complaint.
-    this.label.setColor(v ? COLORS.textDisabled : COLORS.bone);
+    if (v) this._hover = this._pressed = false;
     this._refresh();
   }
 
   _refresh() {
-    const state = this.disabled ? 'disabled' : (this._pressed || this.checked) ? 'pressed' : this._hover ? 'hover' : 'normal';
-    this.frame.setFrame(frame(`button.${state}`));
-    // the latched face wins the swap slot, so hover/press on a CHECKED button speak
-    // through the wash (the SegmentedControl rule); floors from METRICS at event time
-    this.wash?.setBaseOpacity(this.disabled || !this.checked ? 0
-      : this._pressed ? METRICS.washPress : this._hover ? METRICS.washHover : 0);
+    paintButtonFace(this.frame, this.label, {
+      selected: this.checked, pressed: this._pressed, hover: this._hover, disabled: this.disabled,
+    });
     this.invalidateLayout();
   }
 
   onLayout() {
     this.frame.setRect(0, 0, this.w, this.h);
-    this.wash?.setRect(0, 0, this.w, this.h);
-    const press = (this._pressed || this.checked) && !this.disabled ? 2 : 0;
+    const press = this._pressed && !this.disabled ? 1 : 0;
     this.label.setPos(Math.round((this.w - this.label.w) / 2), Math.round((this.h - 2 - this.label.h) / 2) + press);
   }
 }
@@ -525,28 +512,30 @@ export class TextField extends UINode {
 
 // ---------------- Toggle / Radio ----------------
 
+function checkTexture(node, kind) {
+  const state = node.checked
+    ? node._pressed ? 'checkedPressed' : node._hover ? 'checkedHover' : 'checked'
+    : node._pressed ? 'pressed' : node._hover ? 'hover' : 'normal';
+  return tex(kind + '.' + state);
+}
+
 export class Toggle extends UINode {
   constructor(opts = {}) {
     super({ interactive: true });
     this.focusable = true;
     this.checked = opts.checked ?? false;
     this.onChange = opts.onChange ?? null;
-    this.quad = new QuadNode({ texture: tex(this.checked ? 'toggle.checked' : 'toggle.normal') });
-    // the checked texture WINS the swap slot, so hover on a checked box (and
-    // press on any box) speak through the standard wash instead — the states-walker
-    // law; floors from METRICS at event time (the S43 painter rule)
-    this.wash = new QuadNode({ color: COLORS.accent, opacity: 0 });
-    this.wash.auditAllow('overlap', 'containment'); // interaction-state art at the widget
-    this.add(this.quad, this.wash);
+    this.quad = new QuadNode({ texture: checkTexture(this, 'toggle') });
+    this.add(this.quad);
     this.setSize(24, 24);
     this._hover = false; this._pressed = false;
-    this.on('pointerenter', () => { if (!this.disabled) { this._hover = true; this._refresh(true); } });
-    this.on('pointerleave', () => { this._hover = false; this._pressed = false; this._refresh(false); });
-    this.on('pointerdown', () => { if (!this.disabled) { this._pressed = true; this._refresh(this._hover); } });
-    this.on('pointerup', (e) => { this._pressed = false; if (e.canceled) this._hover = false; this._refresh(!e.canceled && this._hover); }); // canceled ups end dark (B3)
+    this.on('pointerenter', () => { if (!this.disabled) { this._hover = true; this._refresh(); } });
+    this.on('pointerleave', () => { this._hover = false; this._pressed = false; this._refresh(); });
+    this.on('pointerdown', () => { if (!this.disabled) { this._pressed = true; this._refresh(); } });
+    this.on('pointerup', (e) => { this._pressed = false; if (e.canceled) this._hover = false; this._refresh(); }); // canceled ups end dark (B3)
     this.on('click', () => {
       this.checked = !this.checked;
-      this._refresh(true);
+      this._refresh();
       commitChange(this, 'change', { checked: this.checked, value: this.checked }, false, this.onChange);
     });
   }
@@ -554,17 +543,12 @@ export class Toggle extends UINode {
     v = !!v;
     if (v === this.checked) return;
     this.checked = v;
-    this._refresh(false);
+    this._refresh();
     commitChange(this, 'change', { checked: v, value: v }, silent, this.onChange);
   }
-  setDisabled(v) { setNodeDisabled(this, v); if (v) { this._hover = false; this._pressed = false; this._refresh(false); } } // drop hover art under the dim
-  _refresh(hover) {
-    this.quad.setTexture(tex(this.checked ? 'toggle.checked' : hover ? 'toggle.hover' : 'toggle.normal'));
-    this.wash.setBaseOpacity(this.disabled ? 0
-      : this._pressed ? METRICS.washPress
-      : (hover && this.checked) ? METRICS.washHover : 0);
-  }
-  onLayout() { this.quad.setRect(0, 0, this.w, this.h); this.wash.setRect(0, 0, this.w, this.h); }
+  setDisabled(v) { setNodeDisabled(this, v); if (v) { this._hover = false; this._pressed = false; this._refresh(); } } // drop hover art under the dim
+  _refresh() { this.quad.setTexture(checkTexture(this, 'toggle')); }
+  onLayout() { this.quad.setRect(0, 0, this.w, this.h); }
 }
 
 export class ToggleLabel extends UINode {
@@ -622,21 +606,17 @@ export class Radio extends UINode {
     this._onChange = opts.onChange ?? null;
     this.checked = opts.checked ?? false;
     this.value = opts.value ?? null; // names this radio for the group statics
-    this.quad = new QuadNode({ texture: tex(this.checked ? 'radio.checked' : 'radio.normal') });
-    // same wash channel as Toggle — the checked texture wins the swap slot,
-    // so a checked radio's hover and every press speak through the wash
-    this.wash = new QuadNode({ color: COLORS.accent, opacity: 0 });
-    this.wash.auditAllow('overlap', 'containment'); // interaction-state art at the widget
-    this.add(this.quad, this.wash);
+    this.quad = new QuadNode({ texture: checkTexture(this, 'radio') });
+    this.add(this.quad);
     this.setSize(24, 24); // the interactive hit floor; the art stays at its 20px bake
     this._hover = false; this._pressed = false;
     let set = radioGroups.get(group);
     if (!set) { set = new Set(); radioGroups.set(group, set); }
     set.add(this);
-    this.on('pointerenter', () => { if (!this.disabled) { this._hover = true; this._refresh(true); } });
-    this.on('pointerleave', () => { this._hover = false; this._pressed = false; this._refresh(false); });
-    this.on('pointerdown', () => { if (!this.disabled) { this._pressed = true; this._refresh(this._hover); } });
-    this.on('pointerup', (e) => { this._pressed = false; if (e.canceled) this._hover = false; this._refresh(!e.canceled && this._hover); }); // canceled ups end dark (B3)
+    this.on('pointerenter', () => { if (!this.disabled) { this._hover = true; this._refresh(); } });
+    this.on('pointerleave', () => { this._hover = false; this._pressed = false; this._refresh(); });
+    this.on('pointerdown', () => { if (!this.disabled) { this._pressed = true; this._refresh(); } });
+    this.on('pointerup', (e) => { this._pressed = false; if (e.canceled) this._hover = false; this._refresh(); }); // canceled ups end dark (B3)
     this.on('click', () => this.select(opts.onChange));
     wireRadioKeys(this, () => this);
   }
@@ -658,24 +638,19 @@ export class Radio extends UINode {
     for (const r of radioGroups.get(this.groupName)) {
       if (r !== this && r.checked) {
         r.checked = false;
-        r._refresh(false);
+        r._refresh();
         commitChange(r, 'change', { checked: false, value: false }, silent, r._onChange);
       }
     }
     if (!this.checked) {
       this.checked = true;
-      this._refresh(false);
+      this._refresh();
       commitChange(this, 'change', { checked: true, value: true }, silent, onChange);
     }
   }
-  setDisabled(v) { setNodeDisabled(this, v); if (v) { this._hover = false; this._pressed = false; this._refresh(false); } } // drop hover art under the dim
-  _refresh(hover) {
-    this.quad.setTexture(tex(this.checked ? 'radio.checked' : hover ? 'radio.hover' : 'radio.normal'));
-    this.wash.setBaseOpacity(this.disabled ? 0
-      : this._pressed ? METRICS.washPress
-      : (hover && this.checked) ? METRICS.washHover : 0);
-  }
-  onLayout() { this.quad.setRect(2, 2, this.w - 4, this.h - 4); this.wash.setRect(2, 2, this.w - 4, this.h - 4); } // 20px art centered in the 24px zone
+  setDisabled(v) { setNodeDisabled(this, v); if (v) { this._hover = false; this._pressed = false; this._refresh(); } } // drop hover art under the dim
+  _refresh() { this.quad.setTexture(checkTexture(this, 'radio')); }
+  onLayout() { this.quad.setRect(2, 2, this.w - 4, this.h - 4); } // 20px art centered in the 24px zone
   disposeSelf() { radioGroups.get(this.groupName)?.delete(this); }
 }
 
@@ -928,7 +903,7 @@ export class Select extends UINode {
     rowBox.setSize(this.w - 8, 10);
     const list = this.options.filter(o => !o.separator);
     let itemIdx = 0;
-    const itemTexts = []; // per enabled item, for live selection re-tint while open
+    const choices = [];
     for (const opt of this.options) {
       if (opt.separator) {
         const sep = new UINode({});
@@ -944,10 +919,13 @@ export class Select extends UINode {
       row.setSize(10, 26); // the box stretches every row to its width
       const hover = new QuadNode({ texture: tex('table.rowHover') });
       hover.visible = false;
+      const marker = new QuadNode({ color: COLORS.accent });
+      marker.setRect(0, 3, 3, 20);
+      marker.visible = idx === this.selectedIndex;
       const txt = new TextNode(opt.label, { size: 14, color: idx === this.selectedIndex ? COLORS.accent : COLORS.textBright });
-      txt.setPos(8, 5);
-      row.add(hover, txt);
-      itemTexts.push(txt);
+      txt.setPos(10, 5);
+      row.add(hover, marker, txt);
+      choices.push({ marker, txt });
       row.on('pointerenter', () => { hover.visible = true; txt.setColor('#ffffff'); }); // hover brightens PAST textBright (theme-neutral emphasis; the wash carries the rest)
       row.on('pointerleave', () => { hover.visible = false; txt.setColor(idx === this.selectedIndex ? COLORS.accent : COLORS.textBright); });
       row.on('pointerdown', (e) => e.stopPropagation());
@@ -980,7 +958,7 @@ export class Select extends UINode {
     // stale Escape-stack entry.
     (eng.modalActive || eng.spotlightActive ? eng.layers.overlay : eng.layers.dropdown).add(dd);
     this.dropdown = dd;
-    this._ddItemTexts = itemTexts;
+    this._ddChoices = choices;
     this._positionDropdown();
     // re-glue every frame the layout ran (window drags move the anchor): postlayout fires
     // after world computation and before sync, so the surface tracks with no visible lag
@@ -1002,7 +980,7 @@ export class Select extends UINode {
     if (this._offEscape) { this._offEscape(); this._offEscape = null; }
     if (this._offGlue) { this._offGlue(); this._offGlue = null; }
     if (this.dropdown) { this.dropdown.dispose(); this.dropdown = null; }
-    this._ddItemTexts = null;
+    this._ddChoices = null;
     this.dispatch('close', {});
     uisound(this, 'close');
   }
@@ -1040,9 +1018,10 @@ export class Select extends UINode {
     this.displayText.setColor(COLORS.textBright);
     this.displayText.setText(opt.label);
     // an open dropdown tracks the selection live (arrows move it without pointer help)
-    if (this._ddItemTexts) {
-      this._ddItemTexts.forEach((t, i) => t.setColor(i === idx ? COLORS.accent : COLORS.textBright));
-    }
+    this._ddChoices?.forEach(({ marker, txt }, i) => {
+      marker.visible = i === idx;
+      txt.setColor(i === idx ? COLORS.accent : COLORS.textBright);
+    });
     this.invalidateLayout();
     if (!silent) {
       this.dispatch('change', { value: opt.value, label: opt.label, index: idx });

@@ -593,6 +593,9 @@ export class TextNode extends UINode {
       ctx.shadowOffsetX = (s.shadow.dx ?? 1) * dpr; // shadow offsets ignore the transform
       ctx.shadowOffsetY = (s.shadow.dy ?? 1) * dpr;
       ctx.shadowBlur = (s.shadow.blur ?? 2) * dpr;
+    } else {
+      // A reused text canvas retains its shadow when a label switches faces.
+      ctx.shadowColor = 'transparent';
     }
 
     // per-fragment link rects are RETAINED for hit-testing (linkAt) and the hover

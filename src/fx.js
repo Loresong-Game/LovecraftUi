@@ -4,7 +4,7 @@
 // so they interleave with UI quads by renderOrder (see layers.js z-slabs).
 
 import * as THREE from 'three';
-import { QuadNode } from './primitives.js';
+import { QuadNode, Accent3DNode } from './primitives.js';
 import { seededRandom } from './texgen.js';
 import { COLORS } from './theme.js';
 
@@ -199,65 +199,150 @@ export function initVignette(engine) {
 
 // ---------------- orb (health/sanity globe) ----------------
 
+// Both UI hosts share the same clipping, opacity and depth conventions. Their
+// disposeSelf releases the orb, so the accent must leave its contents intact.
+export function orbAccent(orb, r) {
+  const accent = new Accent3DNode({ keepContent: true });
+  accent.setSize(2 * r, 2 * r);
+  accent.content.add(orb.mesh);
+  orb.mesh.position.set(r, -r, 0);
+  orb.mesh.scale.z = Math.min(.5, 36 / r);
+  accent.material = orb.material;
+  accent.applyOpacity = (opacity) => { orb.material.uniforms.uOpacity.value = opacity; };
+  return accent;
+}
+
 export function makeOrbMesh(radiusPx, colorDeep, colorBright) {
-  // radius <= 0 (or NaN) degenerates the sphere and NaNs the rim falloff in the shader
   radiusPx = Number.isFinite(radiusPx) && radiusPx > 0 ? radiusPx : 1;
-  const geo = new THREE.SphereGeometry(radiusPx, 36, 28);
+  const geo = new THREE.SphereGeometry(radiusPx, 64, 40);
+  const bright = new THREE.Color(colorBright);
+  // Each stream has its own phase, size and drift. Compute the paths once
+  // per frame, reuse their vectors, and let the meniscus mask the rising air.
+  const rand = seededRandom(bright.getHex());
+  const streams = Array.from({ length: 22 }, (_, i) => ({
+    x: (rand() - .5) * 1.52, phase: (i + rand()) / 22,
+    rate: .13 + rand() * .13, drift: rand() * 6.28,
+    radius: .022 + .059 * Math.pow(rand(), 1.55),
+  }));
+  const bubbles = streams.map(() => new THREE.Vector3());
   const mat = new THREE.ShaderMaterial({
     transparent: true,
     depthTest: true,
     depthWrite: true,
+    clipping: true,
     uniforms: {
       uFill: { value: 0.75 },
       uTime: { value: 0 },
       uDeep: { value: new THREE.Color(colorDeep) },
-      uBright: { value: new THREE.Color(colorBright) },
+      uBright: { value: bright },
       uRadius: { value: radiusPx },
+      uOpacity: { value: 1 },
+      uBubbles: { value: bubbles },
     },
     vertexShader: `
-      varying vec3 vPos;
-      varying vec3 vNormal;
-      varying vec3 vView;
+      #include <clipping_planes_pars_vertex>
+      uniform float uRadius;
+      varying vec2 vDisc;
       void main() {
-        vPos = position;
-        vNormal = normalize(normalMatrix * normal);
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vView = normalize(-mv.xyz);
-        gl_Position = projectionMatrix * mv;
+        vDisc = position.xy / uRadius;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <clipping_planes_vertex>
       }`,
     fragmentShader: `
-      varying vec3 vPos;
-      varying vec3 vNormal;
-      varying vec3 vView;
-      uniform float uFill, uTime, uRadius;
+      #include <clipping_planes_pars_fragment>
+      varying vec2 vDisc;
+      uniform float uFill, uTime, uOpacity;
       uniform vec3 uDeep, uBright;
-      void main() {
-        float r = uRadius;
-        float level = mix(-r * 1.05, r * 1.05, uFill);
-        float wave = sin(uTime * 2.0 + vPos.x * 0.18) * 0.035 * r
-                   + sin(uTime * 3.1 + vPos.x * 0.34) * 0.02 * r;
-        float d = vPos.y - (level + wave);
-        float fres = pow(1.0 - abs(dot(vNormal, vView)), 2.2);
-        vec3 glass = vec3(0.32, 0.52, 0.42) * fres;
-        if (d < 0.0) {
-          float depth = clamp(-d / (2.0 * r), 0.0, 1.0);
-          vec3 liquid = mix(uBright, uDeep, depth);
-          float surf = exp(-abs(d) / (r * 0.09));
-          liquid += uBright * surf * 0.9;
-          float bub = smoothstep(0.985, 1.0, sin(vPos.x * 1.3 + uTime * 1.7) * sin(vPos.y * 1.1 - uTime * 1.3));
-          liquid += vec3(0.6, 0.9, 0.8) * bub * 0.25;
-          gl_FragColor = vec4(liquid + glass * 0.7, 0.94);
-        } else {
-          gl_FragColor = vec4(glass, 0.16 + fres * 0.55);
+      uniform vec3 uBubbles[${bubbles.length}];
+
+      float bloom(float x) { return exp(-x * x); }
+
+      vec3 aerate(vec3 dye, vec2 p, float depth, float px) {
+        for (int i = 0; i < ${bubbles.length}; i++) {
+          vec3 b = uBubbles[i];
+          vec2 q = p - b.xy;
+          float r = b.z;
+          if (r < .001 || max(abs(q.x), abs(q.y)) > r + px) continue;
+          float dist = length(q);
+          float mask = (1.0 - smoothstep(r - px, r + px, dist))
+                     * smoothstep(0.0, r + px, depth) * smoothstep(0.0, px, r);
+          float glint = bloom(length(q + vec2(.34, -.42) * r) / (.38 * r + .46 * px));
+          float edge = smoothstep(.34 * r, r, dist);
+          vec3 air = dye * .42 + uBright * (.14 + edge * .62) + vec3(1.0, .92, .81) * glint;
+          dye = mix(dye, air, mask);
         }
+        return dye;
+      }
+
+      void main() {
+        #include <clipping_planes_fragment>
+        // Orthographic view. A local normal keeps the highlights on the
+        // glass as the gauge travels across the HUD or scrolls in a window.
+        vec2 p = vDisc;
+        float px = max(.001, fwidth(p.x));
+        float radius = length(p);
+        float z = sqrt(max(0.0, 1.0 - dot(p, p)));
+        float light = dot(p, vec2(-.56, .83));
+        float t = uTime + uBright.b * 4.0;
+        float level = uFill * 2.0 - 1.0;
+        float span = smoothstep(0.0, .25, 1.0 - abs(level));
+        float swell = sin(p.x * 4.6 + t * 1.8) * .045
+                    + sin(p.x * 9.5 - t * 2.3) * .021;
+        float depth = level - p.y + span * (swell + .048 * (1.0 - z));
+        float lip = (.035 + z * .055) * span;
+        vec3 sky = vec3(.003, .009, .016) + uBright * .012
+                 + vec3(.033, .072, .094) * max(0.0, p.y) * z;
+
+        // The dye absorbs more light along the thick central chord. Two
+        // gently crossing currents refract a pool of light near the base.
+        float flow = sin(6.0 * p.x + sin(p.y * 7.0 + t) - t * .79);
+        float caustic = sin(11.0 * p.y + 3.0 * flow + t * 1.3);
+        float focus = bloom((p.y + .67 + .085 * flow) * 3.9) * z;
+        vec3 jewel = uBright * uBright * mix(vec3(1.0), uBright, .45);
+        vec3 dye = uDeep * (.54 + .36 * z)
+                 + jewel * (.16 + .25 * (1.0 - z) + .05 * flow + .03 * caustic);
+        dye += jewel * focus * (1.07 + caustic * .22);
+        dye += uBright * (.23 + .12 * flow) * bloom((radius - .8) * 12.0) * max(0.0, -p.y);
+        dye *= smoothstep(0.0, .42, z);
+        dye = aerate(dye, p, depth - lip, px);
+
+        // See both edges of the surface. The surface contracts at the poles
+        // and disappears completely at the two endpoints of the value range.
+        float crest = bloom((depth - lip) / (.014 + px * .6));
+        float film = bloom(depth / (lip + px));
+        dye += span * (uBright * (.42 * film + .72 * crest)
+              + vec3(1.0, .83, .62) * crest * (.16 + .14 * flow));
+        float wet = uFill <= 0.0 ? 0.0 : uFill >= 1.0 ? 1.0 : smoothstep(-px, px, depth + lip);
+        vec3 color = mix(sky, dye, wet);
+
+        // Glazed wall, warm reflection below, cool curved window above.
+        color += vec3(.25, .53, .63) * bloom((radius - .92) * 31.0) * (.16 + .38 * abs(light));
+        color += vec3(.75, .48, .26) * smoothstep(.52, .91, -light) * bloom((radius - .86) * 37.0);
+        float arch = smoothstep(.42, .79, light);
+        color += vec3(.5, .75, .92) * arch * bloom((radius - .74) * 8.5) * .48;
+        color += vec3(.93, .98, 1.0) * smoothstep(.65, .78, light) * bloom((radius - .785) * 26.0);
+        color += vec3(.98, .99, 1.0) * bloom(length(p - vec2(-.60, .35)) * 18.0);
+        color += vec3(.44, .68, .88) * bloom(length(p - vec2(.73, .23)) * 15.0);
+        gl_FragColor = vec4(color, uOpacity);
+        #include <colorspace_fragment>
       }`,
   });
-  const mesh = new THREE.Mesh(geo, mat);
+  function tick(t) {
+    mat.uniforms.uTime.value = t;
+    streams.forEach((s, i) => {
+      const age = (s.phase + t * s.rate) % 1;
+      const x = s.x + .065 * Math.sin(s.drift + age * 11) + .022 * Math.sin(23 * age + s.phase);
+      const y = (age * 2 - 1) * Math.sqrt(.91 - x * x);
+      bubbles[i].set(x, y, s.radius * Math.min(1, age * 8, (1 - age) * 12));
+    });
+  }
+  tick(0);
   return {
-    mesh,
+    mesh: new THREE.Mesh(geo, mat),
     material: mat,
-    setFill(v) { mat.uniforms.uFill.value = Math.max(0, Math.min(1, v)); },
-    tick(t) { mat.uniforms.uTime.value = t; },
+    setFill(v) { mat.uniforms.uFill.value = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0; },
+    tick,
     dispose() { geo.dispose(); mat.dispose(); },
   };
 }

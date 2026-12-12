@@ -25,7 +25,7 @@ const __consoleError = console.error.bind(console);
 console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a); };
 </script>
 <script type="module">
-import { partyPrints, equipmentPrint } from './shared/illustration.js';
+import { partyPrints, equipmentPrint, illustrationURL } from './shared/illustration.js';
 import { initShowcase, loadGameIcons, displayFace } from './shared/game-ui.js';
 import {
   Eldritch, EldWindow, EldPopup, EldDragDrop, EldTooltip, EldEvents,
@@ -160,7 +160,7 @@ const previewLoads = [];
 function seeInGame(section, path, name, detail) {
   const c = card(section, 568, section.bodyY, 532, 150);
   const art = new Image();
-  art.src = '../assets/site/previews/' + path + '.webp';
+  art.src = illustrationURL('site/previews/' + path);
   const thumb = new ImageNode({ texture: T.get('minimap.image'), fit: 'contain' });
   thumb.setRect(16, 16, 208, 117);
   c.add(thumb);
@@ -188,13 +188,14 @@ label(headerSec, 'Widget showcase', 0, 46, {
 });
 label(headerSec, 'Explore live controls, from a single button to a complete combat HUD.', 2, 120,
   { size: 15, color: COLORS.text, shadow: titleShadow });
+function jumpTo(target) {
+  const entry = sections.find(s => s.name === 'sec:' + target);
+  if (entry) page.setScroll(entry.y - 24);
+}
 const jumps = [
   ['Controls', 'Taking Input'], ['Tables', 'Tables That Sort'],
   ['HUD', 'Vitals and Effects'], ['Liquid orbs', 'Beyond the DOM'],
-].map(([name, target]) => new Button(name, { minWidth: 94, onClick: () => {
-  const entry = sections.find(s => s.name === 'sec:' + target);
-  if (entry) page.setScroll(entry.y - 24);
-} }));
+].map(([name, target]) => new Button(name, { minWidth: 94, onClick: () => jumpTo(target) }));
 const browse = new Button('All showcases', { onClick: () => { if (!NAV_LOCKED) location.href = 'index.html'; } });
 browse.setPos(PAGE_W - browse.w, 49);
 headerSec.add(...jumps, browse);
@@ -1022,10 +1023,11 @@ let playerFrame, targetFrame;
 
 // ---------- 17. three.js showcase ----------
 {
-  const s = section('Beyond the DOM', 360, 'Watch liquid move inside each orb. Both orbs share the canvas with the controls around them.');
+  const s = section('Beyond the DOM', 360, 'Drag the slider to trade Sanity for Vitality. Watch bubbles rise through the liquid as the levels change.');
   const c2 = card(s, 0, s.bodyY, 460, 272, 'Vitality & Sanity');
   const orbH = new Globe({ kind: 'health', label: 'Vitality', value: 78, max: 100, radius: 44 });
   const orbS = new Globe({ kind: 'sanity', label: 'Sanity', value: 54, max: 100, radius: 44 });
+  if (FROZEN) for (const g of [orbH, orbS]) { g.setFrameHook(null); g.orb.tick(0); }
   orbH.setPos(50, c2.bodyY + 16);
   orbS.setPos(200, c2.bodyY + 16);
   // the full sweep both ways: v=100 drains sanity to empty, v=0 fills it whole
@@ -1098,7 +1100,12 @@ if (params.has('spawnchar')) {
 if (params.has('scroll')) {
   const target = parseInt(params.get('scroll'), 10) || 0;
   setTimeout(() => page.setScroll(target), 300);
+} else if (location.hash === '#orbs') {
+  setTimeout(() => jumpTo('Beyond the DOM'), 300);
 }
+window.addEventListener('hashchange', () => {
+  if (location.hash === '#orbs') jumpTo('Beyond the DOM');
+});
 if (params.has('gamepad')) {
   // the hint overlay: what a standard pad does in this interface
   const hint = new UINode({ name: 'gamepad-hint' });
@@ -1391,6 +1398,12 @@ if (ASSERT) {
     const filled = window.demoOrbs.health.value === 0 && window.demoOrbs.sanity.value === 100;
     window.demoOrbs.health.setValue(h0); window.demoOrbs.sanity.setValue(s0);
     ok('the balance sweeps both orbs to both extremes', drained && filled);
+    const air = window.demoOrbs.health.orb.material.uniforms.uBubbles.value;
+    const heights = air.map(b => b.y);
+    await wait(120);
+    ok('the liquid has independently rising bubbles within the glass',
+      air.filter((b, i) => b.y > heights[i]).length > air.length / 2
+      && air.every(b => b.x * b.x + b.y * b.y < 1 && b.z >= 0));
     // the whole page audits clean (the Stage 3 exit criterion, held from inside) —
     // on every rule, not a hand-list: a five-name sum silently exempts whatever
     // rule lands next (reach, the sixth, was invisible to it)

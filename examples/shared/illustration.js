@@ -1,10 +1,18 @@
 import { Eldritch, ImageNode, UINode } from '../../src/lovecraft-ui.js';
 
+// Use the same release as the module that requested the illustration.
+export function illustrationURL(path) {
+  const url = new URL('../../assets/' + path + '.webp', import.meta.url);
+  const revision = new URL(import.meta.url).searchParams.get('v');
+  if (revision) url.searchParams.set('v', revision);
+  return url.href;
+}
+
 const plates = new Map();
 export function loadPlate(name) {
   if (!plates.has(name)) {
     const img = new Image();
-    img.src = new URL('../../assets/game/' + name + '.webp', import.meta.url).href;
+    img.src = illustrationURL('game/' + name);
     plates.set(name, img.decode().then(() => img, () => null));
   }
   return plates.get(name);

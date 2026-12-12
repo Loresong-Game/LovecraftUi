@@ -15,6 +15,8 @@ Every boot bakes everything, so the real question is which surface a token feeds
 |---|---|---|---|
 | Stone palette | `stoneDark/Mid/Light/Hi`, `mossDark/moss/verdigris`, `voidBlack`, `inkParchment` | the art.js painters — frames, buttons, sockets, taskbar | the bake (init) |
 | Metal inlay | `brass`, `brassLight`, `brassShadow` | Bevels, corner details, compass ticks and meter trim | During the texture bake |
+| Selection | `accent`, `inkParchment`, `talentGold`, `stoneHi` | Light button faces, dark labels and checkmarks, filled and hollow stars | During the texture bake |
+| Liquid | `healthBot`, `healthTop`, `manaBot`, `manaTop` | Vitality and Sanity globes and the loading veil | When the orb is created |
 | Accent + semantic | `accent`, `positive/negative`, `quest`, `rarity*`, `link` (inline `{link:}` runs) | painters AND live text/fills | the bake; live nodes read them at construction |
 | Text colors | `text`, `textBright/Muted/Faint/Disabled`, `bone`, `textWhite` | TextNodes at construction | next construction (init rebuilds everything) |
 | Fonts | `FONTS.header/body/mono` | every TextNode raster | the bake |

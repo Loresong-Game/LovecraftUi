@@ -65,9 +65,9 @@ construction patterns live in docs/GUIDE.md; runnable recipes in docs/COOKBOOK.m
 
 - `setText(t)` — re-measures and re-sizes; never below `minWidth`.
 - `setDisabled(v)` — dedicated disabled stone + `textDisabled` label; inert per convention 3.
-- `toggle: true` — a LATCHED button: `.checked`, `setChecked(v, {silent})` (Toggle's
-  contract verbatim, `change {checked, value}` + `onChange(checked)`), the pressed stone at
-  rest while checked with hover/press riding a wash. One click, one voice, either way.
+- `toggle: true` adds `.checked`, `setChecked(v, {silent})`, `change {checked, value}`
+  and `onChange(checked)`. The selected face stays light after release. Hover and
+  press have separate frames. Each click produces one sound event.
 - Events: `click`; in toggle mode also `change {checked, value}`.
 
 ## IconButton
@@ -298,9 +298,9 @@ The small universal meters, all on the same contract (`setValue(v, {silent})`,
   `value` is the remaining seconds; `start()/stop()`; urgency is STATIC color tiers
   (quest-gold at `warnAt`, negative at `urgentAt` — nothing pulses). Zero stops the
   clock and dispatches `timeout {}` exactly once; a later `setValue(>0)` re-arms it.
-- **`StarRating({value, max})`** — whole stars. Click the k-th star to set k; click
-  the current value to clear to 0; Left/Right adjust from keyboard focus; hover
-  previews in quest-gold.
+- **`StarRating({value, max})`** — click the k-th star to set k. Click the current
+  value to clear to 0. Left/Right adjust from keyboard focus. Gold stars show the
+  saved value, hollow stars show the remaining range and hover uses the theme accent.
 - **`SegmentedControl({options, value, width, onChange})`** — adjacent stone buttons,
   exactly one selected; `options` are strings or `{label, value}`. Left/Right walk
   the options from focus, clamped at the ends (no wrap). `setValue` selects by OPTION
@@ -880,9 +880,9 @@ byte-identical at its defaults. Grouped as they landed.
 - **A default `EventLog` is the `EldEvents` sink** (`register: false` opts out): library
   housekeeping lines (window minimize/close, table sorts, drags) land in it stamped with the
   wall clock — a log with its own clock and meaning passes `register: false`.
-- **`Button({ toggle: true, checked, onChange })`** — a latched button: `.checked`,
-  `setChecked(v, {silent})`, `change {checked, value}`; the pressed stone at rest while
-  checked, hover/press on the wash; one voice per click either way.
+- **`Button(text, { toggle: true, checked, onChange })`** — a latched button with
+  `.checked`, `setChecked(v, {silent})` and `change {checked, value}`. Its light
+  enamel face indicates a checked value.
 - **`EventLog`**: `messageColor` (ChatBox forwards it), `log(message, type, { ts, follow })`
   (`ts` verbatim — a game clock), `append(…, { follow: false })`, and `scrollToTop()` on
   ScrollArea, EventLog and ChatBox (it clears a pending bottom pin first).

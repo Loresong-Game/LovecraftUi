@@ -2,7 +2,7 @@
 // SettingsPanel, plus the LovecraftUI bonus pieces: Globe (volumetric orb) and CastBar.
 
 import { UINode } from '../node.js';
-import { QuadNode, NineSliceNode, Accent3DNode } from '../primitives.js';
+import { QuadNode, NineSliceNode } from '../primitives.js';
 import { TextNode, compileMarkup, fontString, fontMetrics, wrapRuns } from '../text.js';
 import { ScrollArea } from '../clip.js';
 import { COLORS, FONTS, METRICS, socketInset } from '../theme.js';
@@ -13,7 +13,7 @@ import { isReducedMotion } from '../animate.js';
 import { EldEvents } from './events.js';
 import { CpSlot, EldDragDrop } from './dragdrop.js';
 import { VirtualList } from './virtual.js';
-import { makeOrbMesh } from '../fx.js';
+import { makeOrbMesh, orbAccent } from '../fx.js';
 import { str } from '../strings.js';
 
 const tex = (name) => requireEngine().textures.get(name); // friendly pre-init throw
@@ -453,14 +453,16 @@ export class Table extends UINode {
     for (const { node, row } of this.rowNodes) this._syncRowWash(node, row === this._selectedRow);
   }
 
-  // LAZY: a row grows its wash the first time it is selected; a never-selected row owns
-  // no node and no declaration. The wash is the row's LAST child, composed over the face
-  // (the SegmentedControl form); hover stays the texture swap beneath it.
+  // Add the selection marker lazily. Its solid edge stays distinct from
+  // hover even as a pooled row changes between light and dark stripes.
   _syncRowWash(node, on) {
     if (!on && !node._selWash) return;
     if (!node._selWash) {
       const w = new QuadNode({ color: COLORS.accent, opacity: METRICS.washFocus });
       w.auditAllow('overlap', 'containment'); // interaction-state art at the widget
+      const marker = new QuadNode({ color: COLORS.accent });
+      marker.setRect(0, 2, 3, Math.max(1, this.rowH - 4));
+      w.add(marker);
       node._selWash = w;
       node.add(w);
     }
@@ -1506,15 +1508,11 @@ export class Globe extends UINode {
     const r = Number.isFinite(opts.radius) && opts.radius > 0 ? opts.radius : 40;
     this.radius = r;
     this.kind = opts.kind ?? 'health';
-    const colors = this.kind === 'health'
-      ? ['#4a0f12', '#c85a4a']
-      : ['#231540', '#9a7ce0'];
-    this.orb = makeOrbMesh(r, colors[0], colors[1]);
-    this.accent = new Accent3DNode({});
-    this.accent.content.add(this.orb.mesh);
-    this.orb.mesh.position.set(r, -r, 0);
-    this.orb.mesh.scale.z = 0.5; // keep within the accent z-slab
-    this.ring = new QuadNode({ texture: tex('avatar.ring') });
+    this.orb = this.kind === 'health'
+      ? makeOrbMesh(r, COLORS.healthBot, COLORS.healthTop)
+      : makeOrbMesh(r, COLORS.manaBot, COLORS.manaTop);
+    this.accent = orbAccent(this.orb, r);
+    this.ring = new QuadNode({ texture: tex('globe.ring') });
     this.label = new TextNode(opts.label ?? '', { font: FONTS.header, size: 13, color: COLORS.bone, smallCaps: true, align: 'center' });
     // fixed-width, center-aligned so the value never re-centers (and never re-allocates) as it ticks
     this.valueText = new TextNode('', {

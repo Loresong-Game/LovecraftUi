@@ -296,6 +296,24 @@ if (ASSERT) {
     await wait(1300);
     ok('the parked timer runs when started', (wall.timer.value ?? 45) < t0);
 
+    // The selected face survives a press. Previewing a rating is temporary.
+    const first = hand.stance._segs[0];
+    const selected = first._bg.frame;
+    first.dispatch('pointerdown', {});
+    const held = first._bg.frame;
+    first.dispatch('pointerup', {});
+    ok('the selected order has a distinct resting face after release',
+      first._bg.frame === selected && selected !== held && selected !== hand.stance._segs[1]._bg.frame);
+    const stars = hand.stars;
+    const last = stars._stars[4];
+    const empty = last.material.map;
+    stars.dispatch('pointermove', { x: stars.worldX + 98 * stars.worldScale });
+    const preview = last.material.map;
+    stars.dispatch('pointerleave', {});
+    ok('the star preview restores the saved rating and hollow stars',
+      stars.value === 3 && last.material.map === empty && preview !== empty
+      && stars._stars[0].material.map !== empty);
+
     // the operated instruments answer loud commits — HEARD loud: the old
     // arm had no listener anywhere, so {silent:true} passed identically; the
     // change events are the property the flag exists to guarantee

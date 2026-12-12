@@ -120,13 +120,17 @@ distinct in a 1280×760 screenshot (docs/STYLE.md is the review mechanism):
    wash at `METRICS.washHover` (0.15) or stronger, else `fxScale` to 1.1 over 0.1s
    (the IconButton idiom). **A multiply-tint on dark art is BANNED as the sole hover**
    (the minimap-± defect: tinting a dark texture darker reads as nothing).
-2. **Press** — the `.pressed` art plus a 2px label press-offset (Button's `onLayout`
+2. **Press** — the `.pressed` art plus a 1px label press-offset (Button's `onLayout`
    idiom), or a wash at `METRICS.washPress` (0.25) or stronger, or `fxScale` 0.95.
    Hover-only clickables are a defect: press must read differently than hover.
 3. **Disabled** — dedicated `.disabled`/grayscale art where it exists plus `textDisabled`
    text, and true inertness via `setDisabled` (input-layer enforced). Opacity alone is not
    a disabled state.
-4. **Release** — a return tween, never a snap.
+4. **Release** — restore the label position and show the current value immediately.
+   A selected button keeps its light face. Clear temporary star previews on commit.
+
+Use shape and luminance for persistent choices. Radio buttons have a central
+disc, checkboxes have a dark check on light enamel and unused stars are hollow.
 
 Focus washes ride `METRICS.washFocus`. Wash levels are read from METRICS at event time
 (themable; never frozen into module constants — the S43 painter rule generalized).
