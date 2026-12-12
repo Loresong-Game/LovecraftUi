@@ -3,6 +3,14 @@
 
 import * as THREE from 'three';
 
+// Bare ability IDs need a named pending texture before the icon pack arrives.
+// A registered direct texture (e.g. a card illustration) remains a valid source.
+export function resolveIcon(registry, id) {
+  const name = `icon.${id}`;
+  if (registry.has(name)) return registry.get(name);
+  return registry.get(String(id).includes('.') || registry.has(id) ? id : name);
+}
+
 // Deterministic RNG (mulberry32) so the stonework is identical every load.
 // Every art painter routes through here, so one theme-level offset re-cuts all of it.
 let _seedOffset = 0;
@@ -157,16 +165,25 @@ export class TextureRegistry {
       // 64 = the registerIcon author size: the pack's re-bake must land IN
       // PLACE (a size change re-mints and strands every live quad on the plate)
       this.make(name, 64, 64, (ctx, w, h) => {
-        ctx.fillStyle = '#141a17';
+        const ink = ctx.createRadialGradient(28, 18, 2, 32, 28, 44);
+        ink.addColorStop(0, '#264449');
+        ink.addColorStop(1, '#061114');
+        ctx.fillStyle = ink;
         ctx.fillRect(0, 0, w, h);
-        ctx.strokeStyle = 'rgba(106,124,110,0.55)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(2, 2, w - 4, h - 4);
-        ctx.strokeStyle = 'rgba(106,124,110,0.35)';
+        ctx.strokeStyle = '#a68d65';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(w / 2, h / 2, Math.round(w * 0.23), 0, Math.PI * 2);
+        ctx.moveTo(w / 2, 3);
+        ctx.lineTo(w - 4, h / 2);
+        ctx.lineTo(w / 2, h - 3);
+        ctx.lineTo(4, h / 2);
+        ctx.closePath();
         ctx.stroke();
+        ctx.font = 'bold 28px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#efd49d';
+        ctx.fillText(name.slice(5, 6).toUpperCase() || '?', w / 2, h / 2 + 1);
       });
       return this.textures.get(name);
     }

@@ -259,7 +259,7 @@ export class TalentTree extends UINode {
       const text = this.railLabel ? this.railLabel(k) : (this.tierRule ? null : str('talentTierNeeds', TIER_POINTS * (k - 1)));
       if (text == null || text === '') continue;
       const rail = new TextNode(String(text), {
-        size: 10, smallCaps: true, letterSpacing: 1, color: COLORS.textFaint,
+        size: 11, smallCaps: true, letterSpacing: .6, color: COLORS.textFaint,
         font: FONTS.header, shadow: SHADOW,
       });
       rail._tier = k;

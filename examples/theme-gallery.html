@@ -13,7 +13,7 @@
      widget wall re-cuts per theme, the KeyGlyph row re-bakes, the token readout
      diffs the preset against stock, and Photo Mode hides everything except the
      framing grid for a beat. -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="stylesheet" href="shared/game.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -26,10 +26,14 @@ console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a
 </script>
 <script type="module">
 import {
-  Eldritch, EldWindow, SegmentedControl, Button, TextField, ToggleLabel, Slider, Select,
+  Eldritch, EldWindow, EldToast, EldDragDrop, SegmentedControl, Button, TextField, ToggleLabel, Slider, Select,
   ProgressBar, KeyGlyph, ActionSlot, RadialMenu, TextNode, UINode, QuadNode, runAudit, COLORS, FONTS, brass, aether,
 } from '../src/lovecraft-ui.js';
 
+import { heading, hideEmptyTaskbar, loadGameIcons } from './shared/game-ui.js';
+import { deskScene } from './shared/illustration.js';
+
+await Promise.all([loadGameIcons(['shield']), document.fonts.load('35px "Instrument Serif"').catch(() => {})]);
 const STOCK = { ...COLORS }; // snapshot before any theme mutates the live table
 const PRESETS = { verdigris: null, brass, aether };
 const q = new URLSearchParams(location.search);
@@ -49,6 +53,7 @@ const EDITABLE = [
   ['moss', 'Moss'],
   ['panel', 'Panel'],
 ];
+let current = 'Preview';
 let custom = { colors: {}, seedOffset: 0 };
 function mergedTheme() {
   const preset = PRESETS[themeName];
@@ -79,21 +84,23 @@ function boot() {
   // the flags ride EVERY reboot (the theming precedent: re-init cycles must
   // keep the headless clock and quiet ambiance)
   Eldritch.init({
-    ...(theme ? { theme } : {}), uiScale, contextMenu: false, // the ground circle
+    theme: { ...theme, fonts: { body: '"DM Sans", "Segoe UI", sans-serif' } }, uiScale, background: false, contextMenu: false, // the ground circle
     ...(FROZEN || ASSERT ? { background: false, vignette: false, timerDriven: true } : {}),
   });
   const engine = Eldritch.engine;
   window.engine = engine;
   const shadow = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
 
-  // ---- the knobs (rebuilding is the policy: re-theme = destroy + init) ----
-  // consistency: the house page-title treatment (demo/trees set it) — size 24,
-  // letterSpacing 2, title-case so smallCaps actually renders its small caps.
-  const title = new TextNode('Many Skins', {
-    font: FONTS.header, size: 24, smallCaps: true, letterSpacing: 2, color: COLORS.accent, shadow,
-  });
-  title.setPos(16, 14);
-  engine.layers.background.add(title);
+  hideEmptyTaskbar(engine);
+  const scene = deskScene(engine, { verdigris: 'foreshore', brass: 'archive', aether: 'winter-camp' }[themeName], .33);
+  const compact = engine.width < 1216 || engine.height < 584;
+  const left = Math.max(16, Math.round((engine.width - 1180) / 2));
+  const top = compact ? 96 : Math.max(128, Math.round(engine.height * .22));
+  const height = Math.min(410, engine.height - top - 48);
+  const title = heading('Theme gallery');
+  title.setPos(left, top - 90);
+  if (!compact) engine.layers.background.add(title);
+  else title.dispose();
 
   const presetPick = new SegmentedControl({
     options: [
@@ -104,7 +111,7 @@ function boot() {
     value: themeName, width: 300,
     onChange: (v) => { themeName = v; setTimeout(rebuild, 0); },
   });
-  presetPick.setPos(16, 48);
+  presetPick.setPos(compact ? 16 : left + 282, compact ? 8 : top - 76);
   engine.layers.background.add(presetPick);
 
   const scalePick = new SegmentedControl({
@@ -115,35 +122,39 @@ function boot() {
     value: uiScale, width: 240,
     onChange: (v) => { uiScale = v; setTimeout(rebuild, 0); },
   });
-  scalePick.setPos(330, 48);
+  scalePick.setPos(compact ? 334 : left + 604, compact ? 8 : top - 76);
   engine.layers.background.add(scalePick);
 
   const scaleNote = new TextNode(
-    `logical ${engine.width}×${engine.height} at uiScale ${engine.uiScale}`,
+    `${engine.width} × ${engine.height} logical pixels    /    ${engine.uiScale}× scale`,
     { font: FONTS.mono, size: 11, color: COLORS.textFaint, shadow },
   );
-  scaleNote.setPos(16, 84);
+  scaleNote.setPos(left + 282, top - 36);
+  scaleNote.visible = !compact;
   engine.layers.background.add(scaleNote);
 
   // ---- the widget wall: one of the usual suspects per family ----
-  EldWindow.create({
-    title: 'The Fitting Room',
-    width: 380, height: 330, x: 16, y: 110,
+  const fitting = EldWindow.create({
+    title: 'The Fitting Room', width: 380, height, x: compact ? Math.round((engine.width - 380) / 2) : left, y: top,
     content: (c) => {
-      const b = new Button('Commission', {});
+      const b = new Button('Commission', { onClick: () => {
+        EldToast.show({ title: 'Order placed', message: t.value || se.value, icon: 'shield', duration: 3 });
+      } });
       b.setPos(10, 10);
-      const t = new TextField({ placeholder: 'Inscription…', width: 180 });
-      t.setPos(150, 12);
+      const t = new TextField({ placeholder: 'Inscription…', width: 168 });
+      t.setPos(162, 12);
       const tg = new ToggleLabel('Gilded fittings', { checked: true });
-      tg.setPos(12, 58);
+      tg.setPos(12, 64);
       const sl = new Slider({ min: 0, max: 100, value: 62, width: 200 });
-      sl.setPos(10, 96);
+      sl.setPos(10, 114);
       const se = new Select({ options: ['Rivets', 'Filigree', 'Plain'], value: 'Rivets', width: 160 });
-      se.setPos(10, 130);
-      const pb = new ProgressBar({ value: 70, width: 320 });
-      pb.setPos(10, 176);
+      se.setPos(10, 158);
+      const pb = new ProgressBar({ value: 62, width: 320 });
+      pb.setPos(10, 222);
+      sl.on('change', e => pb.setValue(e.value));
       const slot = new ActionSlot('gallery-slot', { register: false });
-      slot.setPos(10, 210);
+      slot.setPos(10, 272);
+      EldDragDrop.createIconInSlot(slot, 'shield');
       slot.setKeybind('Q');
       const glyphs = new UINode();
       let gx = 0;
@@ -153,7 +164,7 @@ function boot() {
         glyphs.add(g);
         gx += g.w + 8;
       }
-      glyphs.setPos(70, 216);
+      glyphs.setPos(80, 284);
       glyphs.setSize(gx, 20);
       c.add(b, t, tg, sl, se, pb, slot, glyphs);
     },
@@ -163,26 +174,23 @@ function boot() {
   const diffPane = new UINode();
   let cutting = null; // { snip, win } — the suite reads the paste line's live geometry
   // ---- The Cutting Room: token overrides + the seed scrubber + the paste line ----
-  EldWindow.create({
-    // 400 tall, not 330: four field rows + the seed row + the button row already run
-    // to y=264, and the header plus frame insets eat ~60 - at 330 the paste line was
-    // clipped and the window grew a scrollbar for it
-    title: 'The Cutting Room', width: 400, height: 400, x: 762, y: 110,
+  const editor = EldWindow.create({
+    title: 'The Cutting Room', width: 400, height, x: compact ? Math.round((engine.width - 400) / 2) : left + 780, y: top,
     content: (c, winRef) => {
       let y = 6;
       for (const [token, label] of EDITABLE) {
-        const l = new TextNode(label, { size: 12, color: COLORS.textMuted, shadow });
+        const l = new TextNode(label, { size: 14, color: COLORS.textMuted, shadow });
         l.setPos(4, y + 8);
-        const f = new TextField({ value: custom.colors[token] ?? COLORS[token], width: 140 });
+        const f = new TextField({ value: custom.colors[token] ?? COLORS[token], width: 190 });
         f.setPos(150, y);
         f.on('change', (e) => { custom.colors[token] = e.value; });
         c.add(l, f);
         y += 42;
       }
-      const sl = new TextNode('Seed offset', { size: 12, color: COLORS.textMuted, shadow });
+      const sl = new TextNode('Seed offset', { size: 14, color: COLORS.textMuted, shadow });
       sl.setPos(4, y + 8);
       const seed = new Slider({
-        min: 0, max: 12, step: 1, value: custom.seedOffset, width: 140,
+        min: 0, max: 12, step: 1, value: custom.seedOffset, width: 190,
         onChange: (v) => { custom.seedOffset = v; },
       });
       seed.setPos(150, y + 4);
@@ -190,16 +198,16 @@ function boot() {
       y += 46;
       // a re-theme is destroy + init by design (tokens are read at BAKE time), so the
       // apply is explicit - this button is the operation, not a driver for it
-      const apply = new Button('Re-cut the Stone', { onClick: () => setTimeout(rebuild, 0) });
+      const apply = new Button('Apply theme', { onClick: () => setTimeout(rebuild, 0) });
       apply.setPos(4, y);
-      const reset = new Button('Stock', {
+      const reset = new Button('Reset edits', {
         onClick: () => { custom = { colors: {}, seedOffset: 0 }; setTimeout(rebuild, 0); },
       });
       reset.setPos(4 + apply.w + 8, y);
       c.add(apply, reset);
       y += 50;
       const snip = new TextNode(snippet(), {
-        font: FONTS.mono, size: 10, color: COLORS.bone, shadow, multiline: true, maxWidth: 356,
+        font: FONTS.mono, size: 11, color: COLORS.bone, shadow, multiline: true, maxWidth: 356,
       });
       snip.setPos(4, y);
       c.add(snip);
@@ -207,37 +215,57 @@ function boot() {
     },
   });
 
-  diffPane.setPos(430, 110);
-  engine.layers.background.add(diffPane);
-  const header = new TextNode(theme ? `Token diff — ${themeName}` : 'Token diff — stock (no overrides)', {
-    font: FONTS.header, size: 13, smallCaps: true, letterSpacing: 1, color: COLORS.bone, shadow,
+  // Keep values selectable by eye even for long rgba strings. The window's
+  // ordinary scroll area owns the full list at every scale.
+  const palette = EldWindow.create({
+    title: theme ? 'Changes from Verdigris' : 'Verdigris palette',
+    width: 360, height, x: compact ? Math.round((engine.width - 360) / 2) : left + 400, y: top,
+    content: c => c.add(diffPane),
   });
-  header.setPos(0, 0);
+  const entries = theme
+    ? Object.entries(theme.colors ?? {}).filter(([key, val]) => STOCK[key] !== val)
+    : Object.entries(STOCK);
+  const header = new TextNode(theme ? 'Token     /     Original and new values' : 'Color tokens     /     Stock values', {
+    size: 13, weight: 'bold', color: COLORS.accent, shadow,
+  });
+  header.setPos(8, 6);
   diffPane.add(header);
-  let dy = 24;
-  if (theme) {
-    for (const [token, value] of Object.entries(theme.colors ?? {})) {
-      if (STOCK[token] === value) continue;
-      const row = new TextNode(`${token}: ${STOCK[token]} → ${value}`, {
-        font: FONTS.mono, size: 11, color: COLORS.textMuted, shadow,
-      });
-      const chip = new QuadNode({ color: value });
-      chip.setRect(0, dy + 2, 10, 10);
-      row.setPos(16, dy);
-      diffPane.add(chip, row);
-      dy += 16;
-      if (dy > 460) { const more = new TextNode('…', { size: 11, color: COLORS.textFaint }); more.setPos(16, dy); diffPane.add(more); break; }
-    }
-    if (theme.seeds) {
-      const s = new TextNode(`seeds.offset: 0 → ${theme.seeds.offset}`, { font: FONTS.mono, size: 11, color: COLORS.textMuted, shadow });
-      s.setPos(16, dy); diffPane.add(s); dy += 16;
-    }
-    if (theme.painters) {
-      const p = new TextNode(`painters: ${Object.keys(theme.painters).join(', ')}`, { font: FONTS.mono, size: 11, color: COLORS.quest, shadow });
-      p.setPos(16, dy); diffPane.add(p); dy += 16;
-    }
+  let dy = 38;
+  for (const [key, val] of entries) {
+    const chip = new QuadNode({ color: val });
+    chip.setRect(8, dy, 22, 22);
+    const token = new TextNode(key, { size: 13, color: COLORS.bone });
+    token.setPos(42, dy + 2);
+    const value = new TextNode(theme ? STOCK[key] + '\n' + val : val, {
+      font: FONTS.mono, size: 11, multiline: true, color: COLORS.textMuted,
+    });
+    value.setPos(158, dy + (theme ? -2 : 4));
+    diffPane.add(chip, token, value);
+    dy += theme ? 42 : 34;
   }
-  diffPane.setSize(360, dy);
+  for (const note of [
+    theme?.seeds && `seeds.offset   0 → ${theme.seeds.offset}`,
+    theme?.painters && 'painters   ' + Object.keys(theme.painters).join(', '),
+  ]) {
+    if (!note) continue;
+    const row = new TextNode(note, { font: FONTS.mono, size: 12, color: COLORS.quest });
+    row.setPos(8, dy);
+    diffPane.add(row);
+    dy += 24;
+  }
+  diffPane.setSize(306, dy);
+
+  if (compact) {
+    const panes = { Preview: fitting, Palette: palette, Editor: editor };
+    const show = name => {
+      current = name;
+      for (const [label, win] of Object.entries(panes)) win.visible = label === current;
+    };
+    const views = new SegmentedControl({ options: Object.keys(panes), width: 300, value: current, onChange: show });
+    views.setPos(16, 50);
+    engine.layers.background.add(views);
+    show(current);
+  }
 
   // ---- photo mode: hide the HUD except the framing grid, then restore ----
   const photo = new Button('Photo Mode (1.5s)', {
@@ -253,11 +281,11 @@ function boot() {
       }
       grid.setSize(W, H);
       engine.layers.overlay.add(grid);
-      Eldritch.setHUDVisible(false, { except: [grid] });
+      Eldritch.setHUDVisible(false, { except: [grid, scene] });
       setTimeout(() => { Eldritch.setHUDVisible(true); grid.dispose(); }, 1500);
     },
   });
-  photo.setPos(16, 460);
+  photo.setPos(compact ? 334 : left + 1180 - photo.w, compact ? 50 : top - 80);
   engine.layers.background.add(photo);
 
   // ---- the ground circle, built INSIDE boot(): a re-theme is
@@ -283,7 +311,7 @@ function boot() {
     ground.toggle(e.x, e.y);
   });
 
-  window.__gallery = { presetPick, scalePick, photo, diffPane, cutting, ground, diffRows: dy > 24 ? Math.floor((dy - 24) / 16) : 0 };
+  window.__gallery = { presetPick, scalePick, photo, diffPane, cutting, ground, diffRows: theme ? entries.length : 0 };
 }
 
 boot();

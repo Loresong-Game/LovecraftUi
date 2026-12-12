@@ -20,7 +20,10 @@
      lines answer "why not" — one meaning per gesture, everywhere on the wall. The
      reading cards fell with the readings: the lore lives in the tooltips, where a
      talent screen keeps it. -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
+<link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -32,7 +35,7 @@ const __consoleError = console.error.bind(console);
 console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a); };
 </script>
 <script type="module">
-import * as THREE from 'three';
+import { initShowcase, heading, displayFace } from './shared/game-ui.js';
 import {
   Eldritch, TalentPanes, RadialMenu, EldPopup, EldTooltip, UINode, QuadNode, TextNode,
   runAudit, hitTest, COLORS, FONTS,
@@ -41,10 +44,10 @@ import {
 const Q = new URLSearchParams(location.search);
 const FROZEN = Q.has('freeze');
 const ASSERT = Q.has('assert');
-Eldritch.init(FROZEN || ASSERT
+const engine = await initShowcase(FROZEN || ASSERT
   ? { background: false, vignette: false, timerDriven: true, contextMenu: false }
-  : { contextMenu: false }); // the ground circle rides right-click
-const engine = Eldritch.engine;
+  : { contextMenu: false },
+  'disciplines', 0.53);
 window.engine = engine;
 
 const SHADOW = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
@@ -59,141 +62,7 @@ function geom() {
   return { W, H, fx: M, fy: TOP, fw: Math.max(260, W - M * 2), fh: Math.max(220, H - TOP - M) };
 }
 
-// ---- the binding chamber: ONE page-owned canvas, registry-free ----
-const chamber = new UINode({ name: 'binding-chamber' });
-const wCanvas = document.createElement('canvas');
-const wTex = new THREE.CanvasTexture(wCanvas);
-wTex.colorSpace = THREE.SRGBColorSpace;
-wTex.minFilter = THREE.LinearFilter;
-wTex.magFilter = THREE.LinearFilter;
-wTex.generateMipmaps = false;
-const wQuad = new QuadNode({ texture: wTex });
-chamber.add(wQuad);
-engine.layers.background.add(chamber);
-chamber.on('dispose', () => wTex.dispose());
-const srnd = (n) => { let s = n; return () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff; };
-
-function paintChamber() {
-  const g = geom();
-  const W = Math.max(2, g.W), H = Math.max(2, g.H);
-  if (wCanvas.width !== W || wCanvas.height !== H) { wCanvas.width = W; wCanvas.height = H; }
-  const ctx = wCanvas.getContext('2d');
-  ctx.clearRect(0, 0, W, H);
-
-  // coursed ashlar, seeded for bit-stability. Value stays FLAT and near the
-  // background - per-stone RGB jitter reads as a 90s tiling texture, not a dark room.
-  const r = srnd(4231);
-  const CH = 46;
-  ctx.fillStyle = '#101413';
-  ctx.fillRect(0, 0, W, H);
-  for (let row = 0, y = -8; y < H; row++, y += CH) {
-    const off = (row % 2) * 66;
-    for (let x = -66 + off; x < W + 66; x += 132) {
-      ctx.fillStyle = 'rgba(0,0,0,0.42)';
-      ctx.fillRect(x, y, 132, CH);
-      ctx.fillStyle = `rgba(23,29,27,${0.86 + r() * 0.14})`;
-      ctx.fillRect(x + 3, y + 3, 126, CH - 6);
-      ctx.strokeStyle = 'rgba(72,84,76,0.12)';
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(x + 3, y + 3.5); ctx.lineTo(x + 129, y + 3.5); ctx.stroke();
-    }
-  }
-
-  // the incised star-wheel the chapter was cut around, centred on the field
-  const wx = g.fx + g.fw / 2, wy = g.fy + g.fh / 2;
-  const R = Math.min(g.fw, g.fh) * 0.46;
-  ctx.save();
-  ctx.translate(wx, wy);
-  ctx.strokeStyle = 'rgba(0,0,0,0.55)';
-  ctx.lineWidth = 5;
-  for (const k of [1, 0.74, 0.46, 0.2]) { ctx.beginPath(); ctx.arc(0, 0, R * k, 0, Math.PI * 2); ctx.stroke(); }
-  ctx.strokeStyle = 'rgba(106,124,110,0.20)';
-  ctx.lineWidth = 1.5;
-  for (const k of [1, 0.74, 0.46, 0.2]) { ctx.beginPath(); ctx.arc(0, 0, R * k - 2, 0, Math.PI * 2); ctx.stroke(); }
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(Math.cos(a) * R * 0.2, Math.sin(a) * R * 0.2);
-    ctx.lineTo(Math.cos(a) * R, Math.sin(a) * R); ctx.stroke();
-    ctx.strokeStyle = 'rgba(106,124,110,0.13)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(Math.cos(a) * R * 0.2, Math.sin(a) * R * 0.2);
-    ctx.lineTo(Math.cos(a) * R, Math.sin(a) * R); ctx.stroke();
-  }
-  // the elder sign at the hub: one unbroken five-point stroke
-  ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 5;
-  ctx.beginPath();
-  for (let i = 0; i <= 5; i++) {
-    const a = -Math.PI / 2 + (i * 4 * Math.PI) / 5;
-    const px = Math.cos(a) * R * 0.19, py = Math.sin(a) * R * 0.19;
-    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-  }
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(118,196,148,0.17)'; ctx.lineWidth = 1.5; ctx.stroke();
-  ctx.restore();
-
-  // the field groove: the wall is CUT here, so the plates sit in shadow. No panel
-  // frame - an opaque panel would bury everything painted above. The wash is kept
-  // SHALLOW: at 0.42 it swallowed the star-wheel and the courses and the field read
-  // as a black hole with plates floating in it (measured on the first shot).
-  ctx.fillStyle = 'rgba(2,5,4,0.26)';
-  ctx.fillRect(g.fx, g.fy, g.fw, g.fh);
-  ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 3;
-  ctx.strokeRect(g.fx + 1.5, g.fy + 1.5, g.fw - 3, g.fh - 3);
-  ctx.strokeStyle = 'rgba(104,120,108,0.16)'; ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(g.fx + 3.5, g.fy + g.fh - 3.5); ctx.lineTo(g.fx + 3.5, g.fy + 3.5);
-  ctx.lineTo(g.fx + g.fw - 3.5, g.fy + 3.5);
-  ctx.stroke();
-
-  // chalk: tally marks and a working constellation, left by whoever read this last
-  const c = srnd(9091);
-  ctx.strokeStyle = 'rgba(206,214,198,0.13)';
-  ctx.lineWidth = 2; ctx.lineCap = 'round';
-  for (let i = 0; i < 5; i++) {
-    const bx = g.fx + 16 + i * 13, by = g.fy + g.fh + 8;
-    if (by + 16 > H) break;
-    ctx.beginPath();
-    if (i === 4) { ctx.moveTo(bx - 42, by + 14); ctx.lineTo(bx + 4, by); }
-    else { ctx.moveTo(bx, by); ctx.lineTo(bx - 3, by + 14); }
-    ctx.stroke();
-  }
-  ctx.fillStyle = 'rgba(206,214,198,0.10)';
-  let px = M + 10, py = 66;
-  for (let i = 0; i < 7; i++) {
-    const nx = px + 18 + c() * 26, ny = 60 + c() * 22;
-    if (nx > g.fx + g.fw - 40) break;
-    ctx.beginPath(); ctx.arc(nx, ny, 1.6, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(206,214,198,0.06)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(nx, ny); ctx.stroke();
-    px = nx; py = ny;
-  }
-
-  // the lantern on the ledge, upper left: the only warm thing in the room
-  const lx = Math.round(W * 0.11), ly = Math.round(H * 0.22);
-  const pool = ctx.createRadialGradient(lx, ly, 10, lx, ly, Math.max(W, H) * 0.52);
-  pool.addColorStop(0, 'rgba(232,216,106,0.17)');
-  pool.addColorStop(0.45, 'rgba(232,216,106,0.055)');
-  pool.addColorStop(1, 'rgba(232,216,106,0)');
-  ctx.fillStyle = pool;
-  ctx.fillRect(0, 0, W, H);
-
-  // the plinth ledge the whole wall stands on
-  const py2 = H - 14;
-  ctx.fillStyle = 'rgba(0,0,0,0.55)';
-  ctx.fillRect(0, py2, W, 14);
-  ctx.strokeStyle = 'rgba(96,110,100,0.14)'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(0, py2 + 0.5); ctx.lineTo(W, py2 + 0.5); ctx.stroke();
-
-  wTex.needsUpdate = true;
-}
-// ZERO-SIZED wrapper: a sized full-screen node beside the panes overlaps
-// everything in the audit's containment/overlap census.
-chamber.onLayout = function () {
-  wQuad.setRect(0, 0, Math.round(engine.width), Math.round(engine.height));
-  paintChamber();
-};
-
-// ---- the chapter: three disciplines, twenty-seven talents ----
+// ---- the chapter: three disciplines, thirty-nine talents ----
 // The old page's LORE table lives INSIDE the data now — names and lines ride the
 // tooltip, which is where a talent screen keeps its fiction. Plates in one
 // discipline share an icon family on purpose: the wall reads as bloodlines.
@@ -201,71 +70,74 @@ const WARD = { name: 'The Ward', talents: [
   { id: 'ward', icon: 'shield', tier: 1, col: 1, maxRank: 5, name: 'Elder Ward',
     rankDesc: ['The sign holds one heartbeat.', 'The sign holds two heartbeats.', 'Three heartbeats.', 'Four heartbeats.', 'The sign holds as long as your arm does.'] },
   { id: 'moss', icon: 'leafs', tier: 1, col: 0, maxRank: 3, name: 'Grave Moss', desc: 'It grows on whatever the ward already saved. Chew it and the cold backs off.' },
-  { id: 'scales', icon: 'shield', tier: 2, col: 1, maxRank: 3, requires: 'ward', name: 'Scaled Ward', desc: 'The sign, layered. Each plate takes a blow the one beneath it could not.' },
-  { id: 'drown', icon: 'leafs', tier: 2, col: 0, maxRank: 2, requires: 'moss', name: 'Drowned Green', desc: 'The moss, fed saltwater. It heals, and it remembers the tide.' },
-  { id: 'brine', icon: 'leafs', tier: 2, col: 2, maxRank: 2, name: 'Brine Skin', desc: 'Salt in the pores. The cold forgets your name.' },
-  { id: 'bulwark', icon: 'shield', tier: 3, col: 1, maxRank: 2, requires: 'scales', name: 'Bulwark of Scales', desc: 'The sign made stone. Nothing has come through one yet.' },
-  { id: 'vigil', icon: 'shield', tier: 3, col: 2, maxRank: 3, name: 'The Long Vigil', desc: 'Sleep is a door. This rite nails it shut for one night at a time.' },
-  { id: 'saltring', icon: 'shield', tier: 2, col: 3, maxRank: 2, requires: 'brine', name: 'Ring of Salt', desc: 'Poured unbroken. What walks the beach walks around you now.' },
-  { id: 'stand', icon: 'shield', tier: 3, col: 3, maxRank: 3, requires: 'saltring', name: 'The Last Stand', desc: 'The ring, held while everything outside it insists.' },
-  { id: 'tide', icon: 'leafs', tier: 4, col: 0, maxRank: 2, requires: 'drown', name: 'The Answering Tide', desc: 'The green calls the water, and the water comes uphill to answer.' },
-  { id: 'aegis', icon: 'shield', tier: 4, col: 1, maxRank: 2, requires: 'bulwark', name: 'Drowned Aegis', desc: 'A shield recovered from a wreck that never happened. It remembers sinking.' },
+  { id: 'scales', icon: 'ico-0242', tier: 2, col: 1, maxRank: 3, requires: 'ward', name: 'Scaled Ward', desc: 'The sign, layered. Each plate takes a blow the one beneath it could not.' },
+  { id: 'drown', icon: 'ico-0114', tier: 2, col: 0, maxRank: 2, requires: 'moss', name: 'Drowned Green', desc: 'The moss, fed saltwater. It heals, and it remembers the tide.' },
+  { id: 'brine', icon: 'ico-0298', tier: 2, col: 2, maxRank: 2, name: 'Brine Skin', desc: 'Salt in the pores. The cold forgets your name.' },
+  { id: 'bulwark', icon: 'ico-0211', tier: 3, col: 1, maxRank: 2, requires: 'scales', name: 'Bulwark of Scales', desc: 'The sign made stone. Nothing has come through one yet.' },
+  { id: 'vigil', icon: 'ico-0226', tier: 3, col: 2, maxRank: 3, name: 'The Long Vigil', desc: 'Sleep is a door. This rite nails it shut for one night at a time.' },
+  { id: 'saltring', icon: 'ico-0122', tier: 2, col: 3, maxRank: 2, requires: 'brine', name: 'Ring of Salt', desc: 'Poured unbroken. What walks the beach walks around you now.' },
+  { id: 'stand', icon: 'ico-0202', tier: 3, col: 3, maxRank: 3, requires: 'saltring', name: 'The Last Stand', desc: 'The ring, held while everything outside it insists.' },
+  { id: 'tide', icon: 'ico-0116', tier: 4, col: 0, maxRank: 2, requires: 'drown', name: 'The Answering Tide', desc: 'The green calls the water, and the water comes uphill to answer.' },
+  { id: 'aegis', icon: 'ico-0215', tier: 4, col: 1, maxRank: 2, requires: 'bulwark', name: 'Drowned Aegis', desc: 'A shield recovered from a wreck that never happened. It remembers sinking.' },
   { id: 'maelstrom', icon: 'fireball', tier: 5, col: 0, maxRank: 1, requires: 'tide', name: 'Balefire Maelstrom', desc: 'Saltwater and bone darts, spun together until they catch.' },
-  { id: 'monolith', icon: 'shield', tier: 5, col: 1, maxRank: 1, requires: 'aegis', name: 'The Standing Stone', desc: 'You stop being a person holding a shield. You become the place the sea gave up.' },
+  { id: 'monolith', icon: 'ico-0196', tier: 5, col: 1, maxRank: 1, requires: 'aegis', name: 'The Standing Stone', desc: 'You stop being a person holding a shield. You become the place the sea gave up.' },
 ] };
 const BLADE = { name: 'The Blade', talents: [
   { id: 'blade', icon: 'sword', tier: 1, col: 1, maxRank: 5, name: 'Ritual Blade', desc: 'Ground thin on a whetstone that used to be a step.' },
   { id: 'barbs', icon: 'arrows', tier: 1, col: 2, maxRank: 3, name: 'Barbed Volley', desc: 'Bone darts, fletched with something that has not finished twitching.' },
-  { id: 'feint', icon: 'sword', tier: 2, col: 0, maxRank: 2, name: 'The Feint', desc: 'The blade goes where the eye was told it would not.' },
-  { id: 'edge', icon: 'sword', tier: 2, col: 1, maxRank: 3, requires: 'blade', name: 'Whetted Edge', desc: 'The blade remembers every throat. It sharpens itself now, quietly.' },
-  { id: 'volley', icon: 'arrows', tier: 2, col: 2, maxRank: 2, requires: 'barbs', name: 'Iron Rain', desc: 'Every dart in the quiver at once, and the quiver fills again.' },
+  { id: 'feint', icon: 'ico-0530', tier: 2, col: 0, maxRank: 2, name: 'The Feint', desc: 'The blade goes where the eye was told it would not.' },
+  { id: 'edge', icon: 'ico-0522', tier: 2, col: 1, maxRank: 3, requires: 'blade', name: 'Whetted Edge', desc: 'The blade remembers every throat. It sharpens itself now, quietly.' },
+  { id: 'volley', icon: 'ico-0714', tier: 2, col: 2, maxRank: 2, requires: 'barbs', name: 'Iron Rain', desc: 'Every dart in the quiver at once, and the quiver fills again.' },
   { id: 'kiss', icon: 'deathkiss', tier: 3, col: 1, maxRank: 2, requires: 'edge', name: "Death's Kiss", desc: 'You have to see the ending clearly before you can put it in a mouth.' },
-  { id: 'rend', icon: 'sword', tier: 3, col: 2, maxRank: 3, name: 'The Rending', desc: 'Not a cut. A separation of a thing from the shape it was keeping.' },
-  { id: 'twin', icon: 'sword', tier: 3, col: 0, maxRank: 2, requires: 'feint', name: 'The Twin', desc: 'The feint, taught to a second blade. Neither of them is the real one.' },
-  { id: 'reap', icon: 'deathkiss', tier: 4, col: 1, maxRank: 2, requires: 'kiss', name: 'The Reaping', desc: 'The kiss, given to a room instead of to a mouth.' },
-  { id: 'silence', icon: 'sword', tier: 4, col: 0, maxRank: 2, requires: 'twin', name: 'The Silence', desc: 'The room after the twins have finished. Nothing in it says anything.' },
-  { id: 'storm', icon: 'arrows', tier: 4, col: 2, maxRank: 3, requires: 'rend', name: 'Dart Storm', desc: 'The rending, fletched. It arrives from every direction that exists.' },
+  { id: 'rend', icon: 'ico-0547', tier: 3, col: 2, maxRank: 3, name: 'The Rending', desc: 'Not a cut. A separation of a thing from the shape it was keeping.' },
+  { id: 'twin', icon: 'ico-0554', tier: 3, col: 0, maxRank: 2, requires: 'feint', name: 'The Twin', desc: 'The feint, taught to a second blade. Neither of them is the real one.' },
+  { id: 'reap', icon: 'ico-0409', tier: 4, col: 1, maxRank: 2, requires: 'kiss', name: 'The Reaping', desc: 'The kiss, given to a room instead of to a mouth.' },
+  { id: 'silence', icon: 'ico-0564', tier: 4, col: 0, maxRank: 2, requires: 'twin', name: 'The Silence', desc: 'The room after the twins have finished. Nothing in it says anything.' },
+  { id: 'storm', icon: 'ico-0759', tier: 4, col: 2, maxRank: 3, requires: 'rend', name: 'Dart Storm', desc: 'The rending, fletched. It arrives from every direction that exists.' },
   { id: 'ruin', icon: 'fireball2', tier: 5, col: 1, maxRank: 1, requires: 'reap', name: 'RUIN', desc: 'The last page of the chapter. It is not a spell. It is a decision.' },
-  { id: 'redharvest', icon: 'deathkiss', tier: 5, col: 2, maxRank: 1, requires: 'storm', name: 'Red Harvest', desc: 'The storm, kept. What it gathers, you get to keep too.' },
+  { id: 'redharvest', icon: 'ico-0433', tier: 5, col: 2, maxRank: 1, requires: 'storm', name: 'Red Harvest', desc: 'The storm, kept. What it gathers, you get to keep too.' },
 ] };
 const GAZE = { name: 'The Gaze', talents: [
   { id: 'gaze', icon: 'blindinglight', tier: 1, col: 1, maxRank: 5, name: 'Blinding Radiance', desc: 'You open the eye that was always there. It does not close well.' },
-  { id: 'candle', icon: 'book', tier: 1, col: 0, maxRank: 2, name: 'The Black Candle', desc: 'It burns downward. The light pools instead of rising.' },
-  { id: 'litany', icon: 'book', tier: 1, col: 2, maxRank: 3, name: 'The Litany', desc: 'Nine words in the wrong order. Said correctly, the walls listen.' },
-  { id: 'sight', icon: 'blindinglight', tier: 2, col: 1, maxRank: 3, requires: 'gaze', name: 'The Lidless Watch', desc: 'You see the room as it will be in a moment. Only ever a moment.' },
-  { id: 'augury', icon: 'book', tier: 2, col: 2, maxRank: 2, requires: 'litany', name: 'The Augury', desc: 'Read the litany backward and tomorrow answers, resentfully.' },
-  { id: 'archive', icon: 'book', tier: 3, col: 0, maxRank: 3, name: 'The Black Archive', desc: 'Every page anyone ever burned, filed under where it landed.' },
-  { id: 'witness', icon: 'blindinglight', tier: 3, col: 1, maxRank: 2, requires: 'sight', name: 'The Witness', desc: 'You stop looking. It looks instead, and tells you what it saw.' },
-  { id: 'mirror', icon: 'blindinglight', tier: 2, col: 0, maxRank: 2, requires: 'candle', name: 'The Dark Mirror', desc: 'The candle, reflected. The reflection burns upward, the way fire should.' },
-  { id: 'chorus', icon: 'book', tier: 3, col: 2, maxRank: 3, requires: 'augury', name: 'The Whispering Chorus', desc: 'Tomorrow, answered by many mouths at once. They do not quite agree.' },
-  { id: 'omen', icon: 'book', tier: 4, col: 0, maxRank: 2, requires: 'archive', name: 'The Deep Omen', desc: 'The archive, read forward for once. It ends mid-sentence.' },
-  { id: 'unveiling', icon: 'book', tier: 4, col: 2, maxRank: 2, requires: 'chorus', name: 'The Unveiling', desc: 'The chorus, harmonized. For one held breath they say the same word.' },
-  { id: 'lidless', icon: 'blindinglight', tier: 5, col: 1, maxRank: 1, requires: 'omen', name: 'The Lidless God', desc: 'The eye, opened all the way. There is no chapter after this one.' },
+  { id: 'candle', icon: 'ico-3650', tier: 1, col: 0, maxRank: 2, name: 'The Black Candle', desc: 'It burns downward. The light pools instead of rising.' },
+  { id: 'litany', icon: 'ico-3657', tier: 1, col: 2, maxRank: 3, name: 'The Litany', desc: 'Nine words in the wrong order. Said correctly, the walls listen.' },
+  { id: 'sight', icon: 'ico-0490', tier: 2, col: 1, maxRank: 3, requires: 'gaze', name: 'The Lidless Watch', desc: 'You see the room as it will be in a moment. Only ever a moment.' },
+  { id: 'augury', icon: 'ico-3682', tier: 2, col: 2, maxRank: 2, requires: 'litany', name: 'The Augury', desc: 'Read the litany backward and tomorrow answers, resentfully.' },
+  { id: 'archive', icon: 'ico-3705', tier: 3, col: 0, maxRank: 3, name: 'The Black Archive', desc: 'Every page anyone ever burned, filed under where it landed.' },
+  { id: 'witness', icon: 'ico-0497', tier: 3, col: 1, maxRank: 2, requires: 'sight', name: 'The Witness', desc: 'You stop looking. It looks instead, and tells you what it saw.' },
+  { id: 'mirror', icon: 'ico-0459', tier: 2, col: 0, maxRank: 2, requires: 'candle', name: 'The Dark Mirror', desc: 'The candle, reflected. The reflection burns upward, the way fire should.' },
+  { id: 'chorus', icon: 'ico-3689', tier: 3, col: 2, maxRank: 3, requires: 'augury', name: 'The Whispering Chorus', desc: 'Tomorrow, answered by many mouths at once. They do not quite agree.' },
+  { id: 'omen', icon: 'ico-3697', tier: 4, col: 0, maxRank: 2, requires: 'archive', name: 'The Deep Omen', desc: 'The archive, read forward for once. It ends mid-sentence.' },
+  { id: 'unveiling', icon: 'ico-0481', tier: 4, col: 2, maxRank: 2, requires: 'chorus', name: 'The Unveiling', desc: 'The chorus, harmonized. For one held breath they say the same word.' },
+  { id: 'lidless', icon: 'ico-0494', tier: 5, col: 1, maxRank: 1, requires: 'omen', name: 'The Lidless God', desc: 'The eye, opened all the way. There is no chapter after this one.' },
   { id: 'names', icon: 'book', tier: 5, col: 2, maxRank: 1, requires: 'unveiling', name: 'The Book of Names', desc: 'The word the chorus held. Written down, it stops being a word.' },
 ] };
 
 // ---- the wall: three disciplines around ONE pool of insight ----
 const panes = new TalentPanes({
+ plateSize: engine.width >= 1550 && engine.height >= 890 ? 64 : 48,
  points: 75, //: enough insight to walk several branches deep and SEE the laws work
  panes: [{ id: 'ward', data: WARD }, { id: 'blade', data: BLADE }, { id: 'gaze', data: GAZE }],
 });
 engine.layers.background.add(panes);
 
 // ---- the chrome ----
-const header = new TextNode('Lattices of Fate', {
-  font: FONTS.header, size: 24, smallCaps: true, letterSpacing: 2,
-  color: COLORS.accent, shadow: SHADOW,
+const header = heading('Lattices of Fate');
+const names = [WARD, BLADE, GAZE].map(({ name }) => {
+  const ink = new TextNode(name, { font: displayFace, size: 29, color: COLORS.bone, shadow: SHADOW });
+  engine.layers.background.add(ink);
+  return ink;
 });
 // STYLE 1a.1: the caption names the VERBS, because the old wall left it unclear
 // what clicking anything would do.
 const caption = new TextNode(
-  'Left-click learns a rank. Right-click unlearns one. Each tier opens at five points spent in that discipline; an arrow turns gold when its rite is mastered.',
-  { size: 12, color: COLORS.textFaint, shadow: SHADOW, maxWidth: 860, ellipsis: true });
+  'Click to learn a rank. Right-click to refund it. Every five points unlock a tier. Gold arrows mark mastered skills.',
+  { size: 14, color: COLORS.textMuted, shadow: SHADOW, maxWidth: 860, ellipsis: true });
 engine.layers.background.add(header, caption);
 
 // The legend, four fates now (the gilt joined at). The swatches are the real
 // plate textures, named — a player could not tell locked from open from taken.
-const legendTitle = new TextNode('Plate states', { size: 11, color: COLORS.textFaint, shadow: SHADOW });
+const legendTitle = new TextNode('Plate states', { size: 13, color: COLORS.textFaint, shadow: SHADOW });
 const LEGEND = [
   ['locked', 'Sealed'],
   ['available', 'Open — click to learn'],
@@ -273,7 +145,7 @@ const LEGEND = [
   ['maxed', 'Mastered'],
 ].map(([state, label]) => ({
   swatch: new QuadNode({ texture: engine.textures.get(`graphnode.${state}`) }),
-  text: new TextNode(label, { size: 11, color: COLORS.textMuted, shadow: SHADOW }),
+  text: new TextNode(label, { size: 13, color: COLORS.textMuted, shadow: SHADOW }),
 }));
 engine.layers.background.add(legendTitle, ...LEGEND.flatMap((l) => [l.swatch, l.text]));
 
@@ -281,20 +153,24 @@ const chrome = new UINode({ name: 'trees-chrome' });
 engine.layers.background.add(chrome);
 chrome.onLayout = function () {
   const g = geom();
-  header.setPos(M + 4, 20);
+  header.setPos(M + 4, 12);
   caption.setMaxWidth(Math.max(120, g.fw - 8));
-  caption.setPos(M + 4, 56);
+  caption.setPos(M + 4, 64);
   const SW = 24;
-  legendTitle.setPos(M + 4, 80);
-  let lx = M + 4 + legendTitle.w + 14;
+  legendTitle.setPos(g.W - 494, 29);
+  let lx = legendTitle.x + legendTitle.w + 14;
   for (const l of LEGEND) {
-    l.swatch.setRect(lx, 76, SW, SW);
-    l.text.setPos(lx + SW + 6, 76 + Math.round((SW - l.text.h) / 2));
+    l.swatch.setRect(lx, 26, SW, SW);
+    l.text.setPos(lx + SW + 6, 26 + Math.round((SW - l.text.h) / 2));
     lx += SW + 6 + l.text.w + 22;
   }
   panes.setPos(
     g.fx + Math.max(0, Math.round((g.fw - panes.w) / 2)),
     g.fy + Math.max(6, Math.round((g.fh - panes.h) / 2)));
+  names.forEach((name, i) => {
+    const pane = panes.pane(['ward', 'blade', 'gaze'][i]);
+    name.setPos(Math.round(panes.x + pane.x + (pane.w - name.w) / 2), panes.y - 54);
+  });
 };
 
 window.treesApi = {
@@ -328,25 +204,17 @@ engine.bus.on('pointerdown', (e) => {
 window.treesApi.ground = ground;
 
 // ---- the icon pack: the RE-SKIN idiom ----
-// `as:` points at the icon ids the chapter ALREADY carries, so the registry re-bakes
-// those names in place: every plate on the live wall follows on its own - the model is
-// untouched and nothing re-mounts - and the atlas budget never moves. All NINE ability
-// painters are used by the chapter, so all nine are re-skinned. `fallback: 'none'`
-// leaves the procedural art standing when the assets folder is absent.
-const PACK_SAGA = [
-  { id: 'ico-3649', as: 'book' },          // Ancient Grimoire (candle, litany, augury, archive, omen)
-  { id: 'ico-0210', as: 'shield' },        // Iron Bulwark (ward, scales, bulwark, vigil)
-  { id: 'ico-0513', as: 'sword' },         // Ironbound Longsword (blade, feint, edge, rend)
-  { id: 'ico-0489', as: 'blindinglight' }, // Aetheric Eye (gaze, sight, witness, lidless)
-  { id: 'ico-0707', as: 'arrows' },        // Bonecast Shortbow (barbs, volley)
-  { id: 'ico-0307', as: 'leafs' },         // Bloodbloom Remedy (moss, drown, brine, tide)
-  { id: 'ico-0394', as: 'deathkiss' },     // Marrow Cage (kiss, reap)
-  { id: 'ico-0017', as: 'fireball' },      // Ember Bloom (maelstrom)
-  { id: 'ico-0078', as: 'fireball2' },     // Blackwater Breaker (ruin)
-];
-const packReady = FROZEN
-  ? Promise.resolve({ registered: [], missing: ['(frozen: procedural baseline)'] })
-  : Eldritch.loadIcons({ base: '../assets/icons', fallback: 'none', icons: PACK_SAGA });
+// Each talent has its own print. Retain the nine named ability aliases so
+// tooltips and consumers can look up their original texture handles.
+const named = {
+  'shield': 'ico-0210', 'leafs': 'ico-0307', 'sword': 'ico-0513',
+  'arrows': 'ico-0707', 'deathkiss': 'ico-0394', 'blindinglight': 'ico-0489',
+  'fireball': 'ico-0017', 'fireball2': 'ico-0078', 'book': 'ico-3649',
+};
+const PACK_SAGA = [WARD, BLADE, GAZE].flatMap(tree => tree.talents.map(({ icon }) =>
+  ({ id: named[icon] ?? icon, as: icon })));
+const packReady = Eldritch.loadIcons({ base: '../assets/icons', fallback: 'glyph', icons: PACK_SAGA });
+if (FROZEN) await packReady;
 
 // ---- ?assert=1: the in-page suite (ad hoc; the page boots READY) ----
 if (ASSERT) {

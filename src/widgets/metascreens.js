@@ -201,7 +201,6 @@ export class MenuList extends VBox {
   }
 
   _paint() {
-    const focused = this.engine?.focusedNode === this;
     this._rows.forEach((row, i) => {
       const item = this.items[i];
       const lit = i === this.index;
@@ -214,7 +213,7 @@ export class MenuList extends VBox {
       // disabled rows read at textMuted: the disabled token passes on abyss1
       // but 3.93:1 on the slab face — the darker button.disabled frame carries the
       // disabled look, the label stays legible (the surface-fitness lesson)
-      row._label.setColor(item.disabled ? COLORS.textMuted : lit && focused ? COLORS.accent : lit ? COLORS.accent : COLORS.textMuted);
+      row._label.setColor(item.disabled ? COLORS.textDisabled : lit ? COLORS.accent : COLORS.bone);
     });
     this.invalidateLayout();
   }
@@ -246,7 +245,7 @@ export class MenuScreen extends UINode {
     const veil = Number.isFinite(opts.scrimOpacity) ? clamp(opts.scrimOpacity, 0, 1) : 0.88;
     this.scrim = new QuadNode({ color: COLORS.voidBlack, opacity: veil });
     this.titleText = new TextNode(opts.title ?? '', {
-      font: FONTS.header, size: 26, smallCaps: true, letterSpacing: 4, color: COLORS.accent,
+      font: FONTS.header, size: 42, smallCaps: true, letterSpacing: 5, color: COLORS.bone,
       shadow: SHADOW,
     });
     this.add(this.scrim, this.titleText);
@@ -304,7 +303,7 @@ export class MenuScreen extends UINode {
     this.scrim.setRect(0, 0, this.w, this.h);
     this.titleText.setPos(Math.round((this.w - this.titleText.w) / 2), Math.round(this.h * 0.16));
     if (this.list && !this.list.disposed) {
-      this.list.setPos(Math.round((this.w - this.list.w) / 2), Math.round(this.h * 0.16) + 64);
+      this.list.setPos(Math.round((this.w - this.list.w) / 2), Math.round(this.h * 0.16) + 86);
     }
   }
 }

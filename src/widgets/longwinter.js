@@ -319,20 +319,20 @@ export class CompassStrip extends UINode {
     const cardinals = str('compassCardinals').split(' ');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    for (let deg = 0; deg < 360; deg += 15) {
+    ctx.fillStyle = COLORS.brassShadow;
+    ctx.fillRect(0, TAPE_H - 1, W, 1);
+    for (let deg = 0; deg < 360; deg += 5) {
       const x = deg * PX_PER_DEG;
       const major = deg % 90 === 0;
-      ctx.fillStyle = major ? COLORS.text : COLORS.textFaint;
-      ctx.fillRect(x, TAPE_H - (major ? 10 : 6), 1.5, major ? 10 : 6);
-      if (major) {
-        ctx.font = `bold 10px ${FONTS.mono}`;
-        ctx.fillStyle = COLORS.text;
-        ctx.fillText(cardinals[deg / 90] ?? String(deg), x, 1);
-      } else if (deg % 45 === 0) {
-        ctx.font = `9px ${FONTS.mono}`;
-        ctx.fillStyle = COLORS.textFaint;
-        ctx.fillText(String(deg), x, 2);
-      }
+      const height = major ? 9 : deg % 15 === 0 ? 6 : 3;
+      ctx.fillStyle = major ? COLORS.brassLight : deg % 15 === 0 ? COLORS.text : COLORS.brassShadow;
+      ctx.fillRect(x, TAPE_H - height, major ? 2 : 1, height);
+      if (deg % 45 !== 0) continue;
+      ctx.font = major ? `bold 12px ${FONTS.header}` : `10px ${FONTS.mono}`;
+      const label = major ? cardinals[deg / 90] ?? String(deg) : String(deg);
+      ctx.fillText(label, x, 0);
+      // North straddles the repeat seam. Paint its left half on the far edge.
+      if (x === 0) ctx.fillText(label, W, 0);
     }
     this._tapeArt.texture.needsUpdate = true;
   }

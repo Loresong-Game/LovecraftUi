@@ -124,6 +124,8 @@ export class ImageNode extends QuadNode {
       tex.wrapS = THREE.ClampToEdgeWrapping;
       tex.wrapT = THREE.ClampToEdgeWrapping;
       this._owned = tex;
+      this._sourceW = src.width;
+      this._sourceH = src.height;
     }
     this.setTexture(tex);
     this._applyFilter();
@@ -143,6 +145,13 @@ export class ImageNode extends QuadNode {
   // The page repainted its canvas: re-upload.
   refresh() {
     const t = this.material.map;
+    // A resized canvas no longer fits the original WebGL texture storage.
+    // Release that allocation and keep the texture handle, UVs and filters.
+    if (t && t === this._owned && (this._sourceW !== t.image.width || this._sourceH !== t.image.height)) {
+      t.dispose();
+      this._sourceW = t.image.width;
+      this._sourceH = t.image.height;
+    }
     if (t) { t.needsUpdate = true; this.engine?.requestRender(); }
     return this;
   }

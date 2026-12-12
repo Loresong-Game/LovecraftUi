@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Strategy HUD</title>
-<!-- @demo   The War Table: a drowned coast you can actually command - marquee-select the thralls, right-click to order them across painted ground, spend the tithe to raise more, and hold the bell when the tide answers.
-     @shows  SelectionMarquee, CommandCard, BuildQueue, TacticalMap, TalentPanes, ResourceBar, SpeedControl, RadialMenu, EldNotify, EldWindow, EldTooltip, EventLog, VBox, TextNode, UINode, QuadNode, COLORS
+<!-- @demo   Command the War Table with a world-space survey of the coast, a matching inset map and a build queue. Field orders, research and the war log follow the same troops and resources.
+     @shows  SelectionMarquee, CommandCard, BuildQueue, TacticalMap, TalentPanes, ResourceBar, SpeedControl, RadialMenu, EldNotify, EldWindow, EldTooltip, EventLog, VBox, TextNode, UINode, QuadNode, COLORS, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, the tide holds, seeded log) · ?assert=1 — the in-page suite titles its own PASS count · ?torture=1 / ?audit=1 / ?resize=1 — the page parks its own clock for each instrument, so a drifting token can never race the hover/press sample or the census -->
 
 <!-- The rebuild. What this page was: fourteen 10x10 green quads on black, two
@@ -30,7 +30,9 @@
      (freeze, assert, audit, torture, resize) - a token that drifts between the
      walker's hover and press samples is a flake, and a wall-clock log line never
      settles into a bit-stable baseline, so FROZEN seeds fixed stamps. -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -46,8 +48,12 @@ import * as THREE from 'three';
 import {
   Eldritch, SelectionMarquee, CommandCard, BuildQueue, TacticalMap, TalentPanes,
   ResourceBar, SpeedControl, RadialMenu, EldNotify, EldWindow, EldTooltip, EventLog,
-  VBox, TextNode, UINode, QuadNode, runAudit, hitTest, COLORS,
+  VBox, TextNode, UINode, QuadNode, ImageNode, runAudit, hitTest, COLORS,
 } from '../src/lovecraft-ui.js';
+
+import { initGame, loadGameIcons, settleGameArt, caption, heading, panelButton } from './shared/game-ui.js';
+
+import { scenePrint, loadPlate } from './shared/illustration.js';
 
 const params = new URLSearchParams(location.search);
 const FROZEN = params.has('freeze');
@@ -59,34 +65,12 @@ const ASSERT = params.has('assert');
 // assert suite drives the verbs itself with fixed numbers instead.
 const INSTRUMENTED = FROZEN || ASSERT
   || params.has('audit') || params.has('torture') || params.has('resize');
-Eldritch.init(FROZEN || ASSERT
+const survey = await loadPlate('coastal-flats');
+const engine = await initGame(FROZEN || ASSERT
   ? { background: false, vignette: false, timerDriven: true, contextMenu: false }
   : { contextMenu: false }); // right-click orders + the ground circle — the canvas owns its menu
-const engine = Eldritch.engine;
 
-// ---- the icon pack (optional download): the RE-SKIN idiom ----
-// `as:` points at icon ids this page ALREADY uses, so the registry re-bakes those NAMES
-// in place: every live quad follows with no page code and no atlas movement.
-// `fallback: 'none'` leaves the procedural art standing when assets/ is absent, which is
-// the shipped default - the pack is an optional download and the page must not need it.
-// Skipped under FROZEN: --screenshot captures at the load event and cannot wait for an
-// async decode, so frozen baselines run on the procedural art by necessity.
-if (!FROZEN) {
-  Eldritch.loadIcons({
-    base: '../assets/icons', fallback: 'none',
-    icons: [
-      { id: 'ico-3649', as: 'book' },
-      { id: 'ico-0210', as: 'shield' },
-      { id: 'ico-0513', as: 'sword' },
-      { id: 'ico-0489', as: 'blindinglight' },
-      { id: 'ico-0707', as: 'arrows' },
-      { id: 'ico-0307', as: 'leafs' },
-      { id: 'ico-0394', as: 'deathkiss' },
-      { id: 'ico-0017', as: 'fireball' },
-      { id: 'ico-0078', as: 'fireball2' },
-    ],
-  });
-}
+loadGameIcons(['arrows', 'blindinglight', 'book', 'deathkiss', 'fireball', 'leafs', 'shield', 'sword']);
 
 window.engine = engine;
 const shadow = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
@@ -136,60 +120,71 @@ const DETAIL = (() => {
 // ---- the backdrop: ONE page-owned canvas repainted when the camera moves.
 // Registry-free by construction, so ATLAS holds at 141 no matter how much coast
 // this paints (the / precedent, generalised).
+// Bake the sea once in world coordinates. Its small wavelets and depth
+// contours pan with the shore on both the game field and the survey inset.
+const seaChart = document.createElement('canvas');
+seaChart.width = WORLD.w;
+seaChart.height = SHORE_Y + 16;
+{
+  const g = seaChart.getContext('2d');
+  const rnd = seeded(4211);
+  const shore = x => SHORE_Y + Math.sin(x * .009) * 5 + Math.sin(x * .021) * 3 + Math.sin(x * .104);
+  const sea = g.createLinearGradient(0, 0, 0, SHORE_Y);
+  sea.addColorStop(0, '#081820');
+  sea.addColorStop(.76, '#1a3b43');
+  sea.addColorStop(1, '#45615e');
+  g.fillStyle = sea;
+  g.beginPath(); g.moveTo(0, 0);
+  for (let x = 0; x <= WORLD.w; x += 4) g.lineTo(x, shore(x));
+  g.lineTo(WORLD.w, 0); g.closePath(); g.fill();
+  for (let i = 0; i < 2800; i++) {
+    const x = rnd() * WORLD.w, y = rnd() * shore(x);
+    const l = 3 + rnd() * 31;
+    g.strokeStyle = i % 3 ? 'rgba(174,210,196,.13)' : 'rgba(5,18,23,.3)';
+    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + l * .42, y - 2, x + l, y + .7); g.stroke();
+  }
+  for (let i = 0; i < 6; i++) {
+    g.strokeStyle = i ? 'rgba(180,210,190,.28)' : '#dbcba3';
+    g.lineWidth = i ? 1 : 2;
+    g.beginPath();
+    for (let x = 0; x <= WORLD.w; x += 4) {
+      g.lineTo(x, shore(x) - i * i * 2 - i * Math.sin(x * .024) + rnd() * 1.8);
+    }
+    g.stroke();
+  }
+}
 const ground = new UINode({ name: 'the-coast' });
 const bdCanvas = document.createElement('canvas');
-const bdTex = new THREE.CanvasTexture(bdCanvas);
-// Match the library's own dynamic-canvas settings (texgen.createCanvasTexture) so
-// page art and baked art sample identically - linear filter, no mipmaps, sRGB in.
-bdTex.colorSpace = THREE.SRGBColorSpace;
-bdTex.minFilter = THREE.LinearFilter;
-bdTex.magFilter = THREE.LinearFilter;
-bdTex.generateMipmaps = false;
-const bdQuad = new QuadNode({ texture: bdTex });
+const bdQuad = new ImageNode({ canvas: bdCanvas });
 ground.add(bdQuad);
 engine.layers.background.add(ground);
-ground.on('dispose', () => bdTex.dispose());
 
+const flats = scenePrint(ground, 'coastal-flats');
+const settlements = scenePrint(ground, 'coastal-settlements');
+let previousCoast = '';
 function paintCoast() {
   const W = Math.max(2, Math.round(engine.width)), H = Math.max(2, Math.round(engine.height));
+  const key = [W, H, camera.x, camera.y, obeliskBuilt, Boolean(flats.image), Boolean(settlements.image)].join('/');
+  if (key === previousCoast) return;
+  previousCoast = key;
   if (bdCanvas.width !== W || bdCanvas.height !== H) { bdCanvas.width = W; bdCanvas.height = H; }
   const ctx = bdCanvas.getContext('2d');
   const ox = -camera.x, oy = -camera.y;   // world -> screen
   ctx.clearRect(0, 0, W, H);
 
   // the flats: wet ground inland of the shore
-  ctx.fillStyle = '#0a1310';
+  ctx.fillStyle = '#3e5147';
   ctx.fillRect(0, 0, W, H);
+  if (flats.image) {
+    ctx.drawImage(flats.image, ox, oy, WORLD.w, WORLD.h);
+    ctx.fillStyle = 'rgba(19,35,34,.30)';
+    ctx.fillRect(0, 0, W, H);
+  }
 
   // the sea, north of the shoreline
   const shoreS = SHORE_Y + oy;
-  if (shoreS > 0) {
-    const sea = ctx.createLinearGradient(0, Math.min(0, shoreS - 260), 0, shoreS);
-    sea.addColorStop(0, '#061019');
-    sea.addColorStop(1, '#0c1c22');
-    ctx.fillStyle = sea;
-    ctx.fillRect(0, 0, W, shoreS);
-    // swell lines, seeded so the frozen shot is bit-stable
-    const rnd = seeded(4211);
-    ctx.strokeStyle = 'rgba(111,209,139,0.05)';
-    ctx.lineWidth = 1;
-    for (let i = 0; i < 14; i++) {
-      const y = shoreS - 8 - rnd() * 240;
-      if (y < -4) continue;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      for (let x = 0; x <= W; x += 40) ctx.lineTo(x, y + Math.sin((x + i * 90) * 0.012) * 2.5);
-      ctx.stroke();
-    }
-    // foam along the tideline
-    ctx.strokeStyle = 'rgba(160,215,190,0.16)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let x = 0; x <= W; x += 16) ctx.lineTo(x, shoreS + Math.sin((x - ox) * 0.008) * 4);
-    ctx.stroke();
-  }
+  if (shoreS > -16) ctx.drawImage(seaChart, ox, oy);
 
-  // the survey grid: how you read distance on a war table
   ctx.strokeStyle = 'rgba(111,209,139,0.045)';
   ctx.lineWidth = 1;
   const G = 120;
@@ -204,19 +199,24 @@ function paintCoast() {
   }
 
   // the causeway from the ferry gate to the bell
-  ctx.strokeStyle = 'rgba(70,84,74,0.5)';
-  ctx.lineWidth = 26;
+  ctx.strokeStyle = '#5c6253';
+  ctx.lineWidth = 13;
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(FERRY.x + ox, FERRY.y + oy);
   ctx.quadraticCurveTo(1420 + ox, 700 + oy, BELL.x + ox, BELL.y + oy + 90);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(20,26,22,0.9)';
-  ctx.lineWidth = 22;
+  ctx.strokeStyle = '#a69b75';
+  ctx.lineWidth = 9;
   ctx.stroke();
+  ctx.strokeStyle = '#686e5d';
+  ctx.lineWidth = 5;
+  ctx.setLineDash([2, 5]);
+  ctx.stroke();
+  ctx.setLineDash([]);
 
   // marsh, standing water and stone on the flats
-  for (const d of DETAIL) {
+  for (const d of flats.image ? [] : DETAIL) {
     const x = d.x + ox, y = d.y + oy;
     if (x < -12 || x > W + 12 || y < Math.max(0, shoreS) - 12 || y > H + 12) continue;
     if (d.k < 0.5) {                       // a tuft of marsh grass
@@ -253,84 +253,103 @@ function paintCoast() {
     ctx.fillRect(L.x + ox - 130, L.y + oy - 130, 260, 260);
   }
 
-  // The town, in cheap 2.5D: a roof quad plus the south wall face below it. Flat
-  // footprints read as grey UI slabs from directly above (measured on the first
-  // rebuild shot) - one visible wall and a ridge line is what makes a rectangle
-  // read as a building, and it costs two more fillRects.
-  for (const s of STRUCTURES) {
-    const x = s.x + ox, y = s.y + oy;
-    if (x + s.w < -60 || x > W + 60 || y + s.h < -60 || y > H + 90) continue;
-    const wallH = s.kind === 'tower' ? 44 : (s.kind === 'jetty' ? 0 : 20);
-
-    if (s.kind === 'jetty') {
-      // planks over water: no wall face, and the sea shows between them
-      ctx.fillStyle = 'rgba(0,0,0,0.5)';
-      ctx.fillRect(x + 4, y + 6, s.w, s.h);
-      ctx.fillStyle = '#23291f';
-      ctx.fillRect(x, y, s.w, s.h);
-      ctx.strokeStyle = 'rgba(10,14,11,0.9)';
-      ctx.lineWidth = 1;
-      for (let i = 1; i < 9; i++) {
-        const px = Math.round(x + (i * s.w) / 9) + 0.5;
-        ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(px, y + s.h); ctx.stroke();
+  // The survey uses the same footprints for roofs, ruins and the inset chart.
+  ctx.save();
+  ctx.translate(ox, oy);
+  for (const { x, y, w, h, kind } of STRUCTURES) {
+    if (x + w < camera.x - 60 || x > camera.x + W + 60 || y + h < camera.y - 60 || y > camera.y + H + 90) continue;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.lineWidth = 1.4;
+    if (kind !== 'jetty' && settlements.image) {
+      const cell = settlements.image.height;
+      const index = kind === 'tower' ? 0 : kind === 'hall' ? 1 : 2;
+      const size = kind === 'tower' ? 164 : w * 1.38;
+      const base = h + 10;
+      ctx.fillStyle = 'rgba(18,31,29,.28)';
+      ctx.beginPath(); ctx.ellipse(w / 2 + 3, base - 5, w * .52, 8, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.drawImage(settlements.image, cell * index, 0, cell, cell, (w - size) / 2, base - size, size, size);
+    } else if (kind === 'jetty') {
+      const rnd = seeded(4212);
+      ctx.fillStyle = 'rgba(19,25,23,.57)';
+      ctx.fillRect(0, 4, w + 4, h + 4);
+      for (let dx = 0; dx < w; dx += 6) {
+        const lip = rnd() * 3;
+        ctx.fillStyle = ['#847053','#917a5a','#79664e'][Math.floor(rnd() * 3)];
+        ctx.fillRect(dx, lip, 5.5, h - lip);
+        ctx.fillStyle = '#b19a70';
+        ctx.fillRect(dx, lip, 1, h - lip);
+        ctx.fillStyle = 'rgba(44,36,26,.47)';
+        ctx.fillRect(dx + 3, 3 + rnd() * 10, .75, h * .55);
       }
-      continue;
-    }
-
-    ctx.fillStyle = 'rgba(0,0,0,0.5)';
-    ctx.fillRect(x + 7, y + 9, s.w, s.h + wallH);
-
-    // the wall face, with its lit windows
-    ctx.fillStyle = s.kind === 'ruin' ? '#131714' : '#191f1b';
-    ctx.fillRect(x, y + s.h, s.w, wallH);
-    if (s.kind !== 'ruin') {
-      ctx.fillStyle = 'rgba(232,216,106,0.55)';
-      ctx.fillRect(x + 11, y + s.h + 6, 6, 8);
-      if (s.w > 84) ctx.fillRect(x + s.w - 19, y + s.h + 6, 6, 8);
-      if (s.kind === 'tower') {
-        ctx.fillStyle = 'rgba(232,216,106,0.85)';
-        ctx.fillRect(x + s.w / 2 - 5, y + s.h + 16, 10, 14);
+      for (const edge of [3, h - 3]) {
+        ctx.fillStyle = '#41372b';
+        ctx.fillRect(0, edge, w, 3);
+        ctx.fillStyle = '#c4a573';
+        ctx.fillRect(0, edge, w, 1);
+        for (let dx = 4; dx < w; dx += 24) {
+          ctx.fillStyle = '#2b2922'; ctx.fillRect(dx - 3, edge - 5, 6, 9);
+          ctx.beginPath(); ctx.ellipse(dx, edge - 5, 3, 2, 0, 0, 2 * Math.PI);
+          ctx.fillStyle = '#c5ae82'; ctx.fill();
+        }
       }
-    }
-
-    // The roof. A uniform fill reads as a UI slab however dark you make it (measured
-    // twice), so the value sits close to the ground and the SHAPE is carried by slate
-    // courses, two-tone grain and a lit north eave instead of by brightness.
-    ctx.fillStyle = s.kind === 'ruin' ? '#171b18' : '#1e2420';
-    ctx.fillRect(x, y, s.w, s.h);
-    const grain = seeded(Math.round(s.x * 31 + s.y));
-    ctx.strokeStyle = 'rgba(0,0,0,0.30)';       // slate courses running with the ridge
-    ctx.lineWidth = 1;
-    for (let cy = y + 5; cy < y + s.h - 2; cy += 6) {
-      ctx.beginPath(); ctx.moveTo(x + 1, Math.round(cy) + 0.5); ctx.lineTo(x + s.w - 1, Math.round(cy) + 0.5); ctx.stroke();
-    }
-    for (let i = 0; i < 22; i++) {
-      const gx = x + 2 + grain() * (s.w - 5), gy = y + 2 + grain() * (s.h - 4);
-      ctx.fillStyle = grain() > 0.55 ? 'rgba(96,108,98,0.16)' : 'rgba(0,0,0,0.28)';
-      ctx.fillRect(gx, gy, 2, 2);
-    }
-    if (s.kind === 'ruin') {
-      // a broken roofline: notches bitten out of the ridge, open to the dark
-      ctx.fillStyle = '#0a1310';
-      for (let i = 0; i < 4; i++) ctx.fillRect(x + 6 + i * (s.w / 4), y - 3, s.w / 10, 11);
-    } else {
-      ctx.strokeStyle = 'rgba(92,103,94,0.30)';
-      ctx.lineWidth = 1.5;
+    } else if (kind === 'tower') {
+      const cx = w / 2, deck = h * .55;
+      ctx.fillStyle = 'rgba(21,35,31,.44)';
+      ctx.beginPath(); ctx.ellipse(cx + 13, h + 7, w * .44, 14, .2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#9e997d'; ctx.strokeStyle = '#283a38';
       ctx.beginPath();
-      ctx.moveTo(x + 3, y + s.h / 2); ctx.lineTo(x + s.w - 3, y + s.h / 2);
-      ctx.stroke();
+      ctx.moveTo(cx - 23, deck); ctx.lineTo(cx + 22, deck); ctx.lineTo(cx + 27, h + 5);
+      ctx.lineTo(cx, h + 12); ctx.lineTo(cx - 28, h + 4); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#3b4b47';
+      ctx.fillRect(cx - 21, deck - 32, 42, 32);
+      for (const dx of [-14, 2]) {
+        ctx.fillStyle = '#cab981';
+        ctx.beginPath(); ctx.arc(cx + dx + 5, deck - 19, 5, Math.PI, 2 * Math.PI);
+        ctx.lineTo(cx + dx + 10, deck - 5); ctx.lineTo(cx + dx, deck - 5); ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = '#3c504c'; ctx.strokeStyle = '#c3b995';
+      ctx.beginPath(); ctx.moveTo(cx - 31, deck - 32); ctx.lineTo(cx, -19); ctx.lineTo(cx + 31, deck - 32);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#39463c';
+      for (let dy = deck + 9; dy < h + 4; dy += 7) {
+        ctx.beginPath(); ctx.moveTo(cx - 23, dy); ctx.lineTo(cx + 23, dy + 2); ctx.stroke();
+      }
+    } else {
+      const ridge = h * .30;
+      ctx.fillStyle = 'rgba(28,39,34,.47)'; ctx.fillRect(6, ridge + 8, w, h - ridge + 9);
+      ctx.fillStyle = kind === 'ruin' ? '#595b4e' : '#929381';
+      ctx.fillRect(1, ridge, w - 2, h - ridge + 6);
+      ctx.fillStyle = '#344743'; ctx.fillRect(0, 0, w, ridge);
+      ctx.fillStyle = kind === 'ruin' ? '#636a55' : '#647c70';
+      ctx.beginPath(); ctx.moveTo(0, ridge); ctx.lineTo(w * .18, 0); ctx.lineTo(w * .79, 0);
+      ctx.lineTo(w, ridge); ctx.lineTo(w * .84, h * .7); ctx.lineTo(w * .13, h * .7); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#354c45';
+      for (let dx = w * .19; dx < w * .82; dx += 5) {
+        ctx.beginPath(); ctx.moveTo(dx, 2); ctx.lineTo(dx - 3, h * .67); ctx.stroke();
+      }
+      ctx.strokeStyle = '#c1b591';
+      ctx.beginPath(); ctx.moveTo(w * .12, h * .69); ctx.lineTo(w * .85, h * .69); ctx.stroke();
+      ctx.fillStyle = '#253a37';
+      for (let dx = 10; dx < w - 7; dx += 19) ctx.fillRect(dx, h * .77, 5, h * .2);
+      if (kind === 'ruin') {
+        ctx.fillStyle = '#3a4134';
+        ctx.beginPath(); ctx.moveTo(w * .32, 0); ctx.lineTo(w * .54, 0); ctx.lineTo(w * .57, h * .48);
+        ctx.lineTo(w * .42, h * .33); ctx.closePath(); ctx.fill();
+      }
     }
-    // the north eave catches what light there is; the other edges stay in shadow
-    ctx.strokeStyle = 'rgba(110,124,112,0.42)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(x, y + 0.5); ctx.lineTo(x + s.w, y + 0.5); ctx.stroke();
-    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x + 0.5, y); ctx.lineTo(x + 0.5, y + s.h);
-    ctx.moveTo(x + s.w - 0.5, y); ctx.lineTo(x + s.w - 0.5, y + s.h);
-    ctx.stroke();
+    ctx.restore();
   }
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 15px Georgia, serif';
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = '#253630';
+  ctx.fillStyle = '#f4e7c6';
+  for (const [label, x, y] of [['West Bell', BELL.x, BELL.y + 72], ['Ferry gate', FERRY.x, FERRY.y - 12]]) {
+    if (x + ox < 42 || x + ox > W - 42 || y + oy < 18 || y + oy > H - 8) continue;
+    ctx.strokeText(label, x, y); ctx.fillText(label, x, y);
+  }
+  ctx.restore();
 
   // the obelisk: absent until the queue actually finishes it
   if (obeliskBuilt) {
@@ -345,7 +364,7 @@ function paintCoast() {
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
-  bdTex.needsUpdate = true;
+  bdQuad.refresh();
 }
 
 // ---------------------------------------------------------------- the host
@@ -359,15 +378,24 @@ function tokenTexture() {
   c.width = TOKEN * s; c.height = TOKEN * s;
   const ctx = c.getContext('2d');
   ctx.scale(s, s);
-  ctx.fillStyle = 'rgba(255,255,255,0.20)';           // the ground contact
-  ctx.beginPath(); ctx.ellipse(13, 22, 8, 3, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#ffffff';                           // cloak
+  ctx.fillStyle = 'rgba(0,0,0,.6)';
+  ctx.beginPath(); ctx.ellipse(13, 22, 9, 3, 0, 0, Math.PI * 2); ctx.fill();
+  const enamel = ctx.createLinearGradient(6, 0, 21, 0);
+  for (const [at, ink] of [[0, '#777'], [.32, '#fff'], [.58, '#aaa'], [.83, '#5a5a5a'], [1, '#bbb']]) {
+    enamel.addColorStop(at, ink);
+  }
+  ctx.strokeStyle = '#162120';
+  ctx.lineWidth = 1.3;
+  ctx.fillStyle = enamel;
   ctx.beginPath();
-  ctx.moveTo(13, 4); ctx.lineTo(19.5, 20); ctx.lineTo(6.5, 20);
-  ctx.closePath(); ctx.fill();
-  ctx.beginPath(); ctx.arc(13, 7, 4.6, 0, Math.PI * 2); ctx.fill();   // hood
-  ctx.fillStyle = 'rgba(0,0,0,0.55)';                  // the face that is not there
-  ctx.beginPath(); ctx.arc(13, 7.6, 2.6, 0, Math.PI * 2); ctx.fill();
+  ctx.moveTo(7, 21); ctx.lineTo(10, 12);
+  ctx.arc(13, 8, 5, Math.PI * .7, Math.PI * 2.3);
+  ctx.lineTo(19, 21);
+  ctx.quadraticCurveTo(13, 24, 7, 21);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#161d21';
+  ctx.beginPath(); ctx.arc(13, 9, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillRect(11.5, 8, 3, 1.3);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -631,21 +659,24 @@ const map = new TacticalMap({
   width: 220, height: 150, world: WORLD,
   terrain: (ctx, w, h) => {
     const sx = w / WORLD.w, sy = h / WORLD.h;
-    ctx.fillStyle = '#0a1310';
+    ctx.fillStyle = '#435449';
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#0c1c22';
-    ctx.fillRect(0, 0, w, SHORE_Y * sy);
-    ctx.strokeStyle = 'rgba(160,215,190,0.35)';
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(0, SHORE_Y * sy); ctx.lineTo(w, SHORE_Y * sy); ctx.stroke();
-    ctx.strokeStyle = 'rgba(70,84,74,0.7)';
+    if (survey) {
+      ctx.globalAlpha = .54;
+      ctx.drawImage(survey, 0, 0, w, h);
+      ctx.globalAlpha = 1;
+    }
+    ctx.drawImage(seaChart, 0, 0, w, seaChart.height * sy);
+    ctx.strokeStyle = COLORS.brass;
+    ctx.strokeRect(.5, .5, w - 1, h - 1);
+    ctx.strokeStyle = '#b1a581';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(FERRY.x * sx, FERRY.y * sy);
     ctx.quadraticCurveTo(1420 * sx, 700 * sy, BELL.x * sx, (BELL.y + 90) * sy);
     ctx.stroke();
     for (const s of STRUCTURES) {
-      ctx.fillStyle = s.kind === 'ruin' ? '#1a1e1c' : '#454e47';
+      ctx.fillStyle = s.kind === 'tower' ? '#e4ca8f' : s.kind === 'ruin' ? '#88917a' : '#bcc7aa';
       ctx.fillRect(s.x * sx, s.y * sy, Math.max(2, s.w * sx), Math.max(2, s.h * sy));
     }
   },
@@ -662,11 +693,6 @@ function moveCamera(x, y) {
 }
 
 // ---------------------------------------------------------------- the war log
-// 300x110 -> 400x200 @("the text input/output size is so small
-// that it is unusable" — 110 tall showed ~5 rows and ~18 characters of message).
-// The wrap law shows order confirmations whole now; 400 wide still clears the
-// centered command card (its left edge rests ~x500 at the 1280 frame) and
-// the taller box still clears the Field Orders window above (bottom ~y268).
 const warlog = new EventLog({ width: 400, height: 200, resizable: { corner: 'tr', minW: 280, minH: 120 } });
 engine.layers.background.add(warlog);
 if (FROZEN) {
@@ -698,7 +724,7 @@ function tickObjective(id) {
   }
 }
 const ordersWin = EldWindow.create({
-  title: 'Field Orders', x: 16, y: 48,
+  title: 'Field Orders', x: 24, y: 84,
   content: (c) => {
     const root = new VBox({ padding: { t: 8, r: 8, b: 0, l: 8 }, gap: 6, minW: 330 }); // roots claim ink (law)
     for (const o of OBJECTIVES) {
@@ -716,7 +742,7 @@ engine.layers.background.add(speed);
 
 // ---------------------------------------------------------------- the sciences
 // the Forbidden Sciences are a TALENT pane (the WoW-Classic law).
-// Research is an INSTANT spend from a pool of insight — the coast banks five at
+// Research is an INSTANT spend from a pool of insight — the coast banks fifteen at
 // boot and each rising tide grants one more. Left-click learns a rank,
 // right-click unlearns under the legality oracle (and the grid consumes the
 // gesture — no wheel over the sciences), tier 2 opens at five points in the
@@ -753,6 +779,10 @@ const techWin = EldWindow.create({
         }
       },
     });
+    // The research sheet scrolls under a resizable window with its own ink backing.
+    const sheet = new QuadNode({ color: COLORS.abyss1 });
+    sheet.onLayout = () => sheet.setSize(tp.w, tp.h);
+    tp.add(sheet, ...tp.children);
     c.add(tp);
   },
 });
@@ -856,6 +886,13 @@ function fell(u) {
 }
 
 // ---------------------------------------------------------------- the frame
+const coastTitle = heading('The War Table');
+const essenceName = caption('Essence'), dreadName = caption('Dread');
+const researchButton = panelButton('Research', techWin);
+const logButton = panelButton('War log', warlog);
+const queueTitle = caption('Build queue'), commandTitle = caption('Orders');
+engine.layers.background.add(coastTitle, essenceName, dreadName, logButton, researchButton, queueTitle, commandTitle);
+window.__strategy.researchButton = researchButton;
 const hud = new UINode({ name: 'hud-chrome' });
 engine.layers.background.add(hud);
 hud.onLayout = function () {
@@ -873,24 +910,24 @@ hud.onLayout = function () {
   placeUnits();
   map.setViewport(camera);
 
-  resources.setPos(16, 12);
+  coastTitle.setPos(24, 16);
+  resources.setPos(Math.round((W - resources.w) / 2), 42);
+  essenceName.setPos(resources.x, 18);
+  dreadName.setPos(resources.x + resources.chips[0].w + 10, 18);
+  researchButton.setPos(W - speed.w - researchButton.w - 42, 17);
+  logButton.setPos(researchButton.x - logButton.w - 10, 17);
   speed.setPos(W - speed.w - 16, 12);
-  card.setPos(Math.round((W - card.w) / 2), H - card.h - 66);
-  queue.setPos(16, H - queue.h - 66);
-  map.setPos(W - map.w - 16, H - map.h - 66);
-  warlog.setPos(16, H - queue.h - 66 - warlog.h - 12);
-  // THE FREEDOM LAW: no element budgets the war log's
-  // grip — ResizeGrip's built-in screen-bounds ceiling is the only clamp.
-  if (!techWin.userPlaced) { // the widget's own claim flag (was a page-side _parked)
-    // the ten-science pane measures ~428x452 and the height clamp seats
-    // the window at y~40 — where the OLD x (690) ran its right edge to 1118 and
-    // the north grip strip buried the speed control's first segment (the
-    // audit's REACH row named it). x clamps at 600 now: right edge ~1028
-    // clears the speed control (1064+) AND the minimap column (1045+) at any
-    // clamped y, top and bottom bands verified at the measured size.
+  card.setPos(Math.round((W - card.w) / 2), H - card.h - 26);
+  queue.setPos(16, H - queue.h - 26);
+  map.setPos(W - map.w - 16, H - map.h - 26);
+  warlog.setPos(16, H - queue.h - 26 - warlog.h - 34);
+  queueTitle.setPos(queue.x, queue.y - queueTitle.h - 5);
+  commandTitle.setPos(card.x, card.y - commandTitle.h - 5);
+  if (!techWin.userPlaced) {
+    // Keep research between the header controls and the command shelf.
     techWin.setPos(
       Math.max(16, Math.min(600, W - techWin.w - 16)),
-      Math.max(16, Math.min(90, H - 260 - techWin.h - 8)),
+      Math.max(86, Math.min(110, card.y - techWin.h - 16)),
     );
   }
 };
@@ -986,6 +1023,9 @@ if (ASSERT) {
     // and for the open window: the sciences stand on the `windows` band OVER a HUD
     // that lives on `background` — the exact layering the overlay-over-windows
     // defect class buried on two other pages. The real probe proves the stack.
+    researchButton.dispatch('click', {});
+    await wait(80);
+    ok('Research opens the existing sciences window', techWin.visibleInTree() && researchButton.checked);
     const hitTech = hitTest(engine, techWin.worldX + techWin.w / 2, techWin.worldY + techWin.h / 2);
     ok('hit-reach: the sciences window answers the real hit probe over the HUD',
       hitTech === techWin || (techWin.isAncestorOf ? techWin.isAncestorOf(hitTech) : false));
@@ -1043,7 +1083,8 @@ if (ASSERT) {
     document.title = `STRATEGYHUD ASSERT ${fails === 0 ? 'PASS' : 'FAIL'} ${results.length - fails}/${results.length}`;
   })();
 } else {
-  setTimeout(() => {
+  setTimeout(async () => {
+    if (FROZEN) await settleGameArt(engine);
     document.title = window.__errs.length
       ? 'FAIL ' + String(window.__errs[0]).slice(0, 80)
       : 'STRATEGYHUD READY';

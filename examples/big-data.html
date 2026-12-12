@@ -14,7 +14,10 @@
      sort the FULL model live. The Procession is a 10,000-item VirtualList wearing
      the row-focus contract: Tab to it once, then arrows (and Home/End) walk every
      item across the window boundary; Enter toasts the one under the wash. -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
+<link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -26,7 +29,7 @@ const __consoleError = console.error.bind(console);
 console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a); };
 </script>
 <script type="module">
-import * as THREE from 'three';
+import { initShowcase, heading } from './shared/game-ui.js';
 import {
   Eldritch, EldWindow, EldToast,
   EventLog, Table, VirtualList,
@@ -42,153 +45,22 @@ const ASSERT = params.has('assert');
 // the tide used to run through ?audit/?torture/?resize, a moving denominator.
 const INSTRUMENTED = FROZEN || ASSERT
   || params.has('audit') || params.has('torture') || params.has('resize');
-Eldritch.init(FROZEN || ASSERT
+const engine = await initShowcase(FROZEN || ASSERT
   ? { background: false, vignette: false, timerDriven: true, contextMenu: false }
-  : { contextMenu: false }); // the ground circle rides right-click
-const engine = Eldritch.engine;
-
-// ---- the icon pack (optional download): the RE-SKIN idiom ----
-// `as:` points at icon ids this page ALREADY uses, so the registry re-bakes those NAMES
-// in place: every live quad follows with no page code and no atlas movement.
-// `fallback: 'none'` leaves the procedural art standing when assets/ is absent, which is
-// the shipped default - the pack is an optional download and the page must not need it.
-// Skipped under FROZEN: --screenshot captures at the load event and cannot wait for an
-// async decode, so frozen baselines run on the procedural art by necessity.
-if (!FROZEN) {
-  Eldritch.loadIcons({
-    base: '../assets/icons', fallback: 'none',
-    icons: [
-      { id: 'ico-3649', as: 'book' },
-      { id: 'ico-0210', as: 'shield' },
-      { id: 'ico-0513', as: 'sword' },
-      { id: 'ico-0489', as: 'blindinglight' },
-      { id: 'ico-0707', as: 'arrows' },
-      { id: 'ico-0307', as: 'leafs' },
-      { id: 'ico-0394', as: 'deathkiss' },
-      { id: 'ico-0017', as: 'fireball' },
-      { id: 'ico-0078', as: 'fireball2' },
-    ],
-  });
-}
-
+  : { contextMenu: false },
+  'lantern-harbor', 0.23, ['book']);
 window.engine = engine;
+const sceneTitle = heading('Live data and virtual lists');
+sceneTitle.setPos(34, 14);
+engine.layers.background.add(sceneTitle);
 
 const shadow = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
 const nf = new Intl.NumberFormat('en-US');
 
-// ---- the tide office: ONE page-owned canvas, registry-free ----
-// The three instruments used to hug the top left of the frame over the default
-// ambient, leaving the bottom and the right quarter - about 45% of the screen -
-// carrying nothing at all. They are sound instruments; they were just dumped in a
-// corner of a black room. Now there is a room, and they fill it.
-const office = new UINode({ name: 'tide-office' });
-const oCanvas = document.createElement('canvas');
-const oTex = new THREE.CanvasTexture(oCanvas);
-oTex.colorSpace = THREE.SRGBColorSpace;
-oTex.minFilter = THREE.LinearFilter;
-oTex.magFilter = THREE.LinearFilter;
-oTex.generateMipmaps = false;
-const oQuad = new QuadNode({ texture: oTex });
-office.add(oQuad);
-engine.layers.background.add(office);
-office.on('dispose', () => oTex.dispose());
-const srnd = (n) => { let s = n; return () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff; };
-
-function paintOffice() {
-  const W = Math.max(2, Math.round(engine.width)), H = Math.max(2, Math.round(engine.height));
-  if (oCanvas.width !== W || oCanvas.height !== H) { oCanvas.width = W; oCanvas.height = H; }
-  const ctx = oCanvas.getContext('2d');
-  ctx.fillStyle = '#0b100f';
-  ctx.fillRect(0, 0, W, H);
-
-  // plaster over lath: flat value, courses carried by shadow and ONE lit edge
-  const r = srnd(5507);
-  for (let y = -6; y < H; y += 52) {
-    ctx.fillStyle = 'rgba(0,0,0,0.34)';
-    ctx.fillRect(0, y, W, 52);
-    ctx.fillStyle = `rgba(21,27,25,${0.88 + r() * 0.12})`;
-    ctx.fillRect(0, y + 3, W, 46);
-    ctx.strokeStyle = 'rgba(72,84,76,0.09)';
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(0, y + 3.5); ctx.lineTo(W, y + 3.5); ctx.stroke();
-  }
-
-  // the tide board: chalked columns and a struck-through week, high on the wall
-  const c = srnd(2917);
-  const bx = Math.round(W * 0.055), by = Math.round(H * 0.055), bw = Math.round(W * 0.30), bh = 96;
-  ctx.fillStyle = 'rgba(6,10,9,0.55)';
-  ctx.fillRect(bx, by, bw, bh);
-  ctx.strokeStyle = 'rgba(70,82,74,0.16)'; ctx.lineWidth = 2;
-  ctx.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
-  ctx.strokeStyle = 'rgba(200,210,196,0.10)'; ctx.lineWidth = 1;
-  for (let i = 1; i < 7; i++) {
-    const x = Math.round(bx + (i * bw) / 7) + 0.5;
-    ctx.beginPath(); ctx.moveTo(x, by + 8); ctx.lineTo(x, by + bh - 8); ctx.stroke();
-  }
-  ctx.strokeStyle = 'rgba(200,210,196,0.16)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
-  ctx.beginPath();
-  for (let i = 0; i <= 7; i++) {
-    const x = bx + 10 + (i * (bw - 20)) / 7;
-    const y = by + 20 + c() * (bh - 44);
-    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-  }
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(190,120,110,0.16)';
-  ctx.beginPath(); ctx.moveTo(bx + 12, by + bh - 16); ctx.lineTo(bx + bw * 0.42, by + 14); ctx.stroke();
-
-  // the tall shuttered window on the right, rain running down the harbour behind it
-  const wx = Math.round(W * 0.80), wy = Math.round(H * 0.10), ww = Math.round(W * 0.15), wh = Math.round(H * 0.46);
-  ctx.fillStyle = '#060c10';
-  ctx.fillRect(wx, wy, ww, wh);
-  const glow = ctx.createLinearGradient(wx, wy, wx, wy + wh);
-  glow.addColorStop(0, 'rgba(88,150,170,0.06)');
-  glow.addColorStop(1, 'rgba(88,150,170,0.015)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(wx, wy, ww, wh);
-  const rn = srnd(8123);
-  ctx.strokeStyle = 'rgba(170,200,210,0.09)'; ctx.lineWidth = 1;
-  for (let i = 0; i < 44; i++) {
-    const x = wx + rn() * ww, y = wy + rn() * wh;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 2, y + 16); ctx.stroke();
-  }
-  ctx.strokeStyle = 'rgba(66,76,68,0.85)'; ctx.lineWidth = 6;
-  ctx.strokeRect(wx, wy, ww, wh);
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(wx + ww / 2, wy); ctx.lineTo(wx + ww / 2, wy + wh);
-  for (let i = 1; i < 4; i++) { const y = wy + (i * wh) / 4; ctx.moveTo(wx, y); ctx.lineTo(wx + ww, y); }
-  ctx.stroke();
-
-  // the lamp over the desk, and the desk edge the instruments stand on
-  const lx = Math.round(W * 0.44), ly = Math.round(H * 0.06);
-  const pool = ctx.createRadialGradient(lx, ly, 12, lx, ly, Math.max(W, H) * 0.62);
-  pool.addColorStop(0, 'rgba(232,216,106,0.13)');
-  pool.addColorStop(0.5, 'rgba(232,216,106,0.035)');
-  pool.addColorStop(1, 'rgba(232,216,106,0)');
-  ctx.fillStyle = pool;
-  ctx.fillRect(0, 0, W, H);
-  const dt = Math.round(H * 0.90);
-  ctx.fillStyle = '#150f0c';
-  ctx.fillRect(0, dt, W, H - dt);
-  ctx.fillStyle = 'rgba(0,0,0,0.5)';
-  ctx.fillRect(0, dt, W, 6);
-  ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 1;
-  for (let i = 1; i < 7; i++) {
-    const y = Math.round(dt + (i * (H - dt)) / 7) + 0.5;
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-  }
-  oTex.needsUpdate = true;
-}
-// ZERO-SIZED wrapper: a sized full-screen node overlaps every sibling in the census.
-office.onLayout = function () {
-  oQuad.setRect(0, 0, Math.round(engine.width), Math.round(engine.height));
-  paintOffice();
-};
-
 // ---- the desk: three instruments sized from the FRAME, not from a corner ----
 const DESK = (() => {
   const W = Math.round(engine.width), H = Math.round(engine.height);
-  const M = 34, GUT = 16, TOP = 52, TASKBAR = 46;
+  const M = 34, GUT = 16, TOP = 78, TASKBAR = 46;
   const h = Math.max(240, H - TASKBAR - 20 - TOP);
   const leftW = Math.max(340, Math.round((W - M * 2 - GUT) * 0.41));
   const rightX = M + leftW + GUT;
@@ -280,7 +152,7 @@ EldWindow.create({
     table.setPos(10, 6);
     c.add(table);
     const cap = new TextNode('5,000 rows - one screenful of nodes.', {
-      size: 11, color: COLORS.textFaint, shadow,
+      size: 12, color: COLORS.textMuted, shadow,
     });
     cap.setPos(10, 6 + 36 + viewH + 8);
     c.add(cap);

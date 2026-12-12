@@ -18,7 +18,10 @@
      All three windows measure their own content and the tiling derives from
      the measured widths. FROZEN and ASSERT boot with the drain off: a model that
      ticks once a second cannot hold a bit-stable frame or a settled assert. -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
+<link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -32,6 +35,7 @@ const __consoleError = console.error.bind(console);
 console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a); };
 </script>
 <script type="module">
+import { initShowcase, heading } from './shared/game-ui.js';
 import {
   Eldritch, EldWindow,
   Store, bind, bindText, bindEnabled, DevPanel, DebugConsole, DebugInspector,
@@ -45,36 +49,14 @@ import {
 const params = new URLSearchParams(location.search);
 const FROZEN = params.has('freeze');
 const ASSERT = params.has('assert');
-Eldritch.init(FROZEN || ASSERT
+const engine = await initShowcase(FROZEN || ASSERT
   ? { background: false, vignette: false, timerDriven: true, contextMenu: false }
-  : { contextMenu: false }); // the ground circle rides right-click
-const engine = Eldritch.engine;
-
-// ---- the icon pack (optional download): the RE-SKIN idiom ----
-// `as:` points at icon ids this page ALREADY uses, so the registry re-bakes those NAMES
-// in place: every live quad follows with no page code and no atlas movement.
-// `fallback: 'none'` leaves the procedural art standing when assets/ is absent, which is
-// the shipped default - the pack is an optional download and the page must not need it.
-// Skipped under FROZEN: --screenshot captures at the load event and cannot wait for an
-// async decode, so frozen baselines run on the procedural art by necessity.
-if (!FROZEN) {
-  Eldritch.loadIcons({
-    base: '../assets/icons', fallback: 'none',
-    icons: [
-      { id: 'ico-3649', as: 'book' },
-      { id: 'ico-0210', as: 'shield' },
-      { id: 'ico-0513', as: 'sword' },
-      { id: 'ico-0489', as: 'blindinglight' },
-      { id: 'ico-0707', as: 'arrows' },
-      { id: 'ico-0307', as: 'leafs' },
-      { id: 'ico-0394', as: 'deathkiss' },
-      { id: 'ico-0017', as: 'fireball' },
-      { id: 'ico-0078', as: 'fireball2' },
-    ],
-  });
-}
-
+  : { contextMenu: false },
+  'drowned-chapel', 0.27);
 window.engine = engine;
+const sceneTitle = heading('Data binding');
+sceneTitle.setPos(30, 14);
+engine.layers.background.add(sceneTitle);
 
 const shadow = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
 const CONTROL_W = 270;
@@ -92,7 +74,7 @@ const store = new Store({
 // a caption tight above its control — the repeating row shape on this page
 const block = (caption, control) => {
   const b = new VBox({ gap: 4 });
-  b.add(new TextNode(caption, { size: 11, color: COLORS.textFaint, shadow }), control);
+  b.add(new TextNode(caption, { size: 12, color: COLORS.textMuted, shadow }), control);
   return b;
 };
 
@@ -191,12 +173,12 @@ engine.ticker.add((dt) => {
 
 // ---- the tiling: derived from the MEASURED windows (the rule — hand-tuned
 // rects overlap the moment honest sizes land), then the CHEATS window below ----
-const TILE = 16;
+const TILE = 16, TOP = 80;
 const handX = 30 + vesselWin.w + TILE;
-handWin.setPos(handX, TILE);
-vesselWin.setPos(30, TILE);
-ledgerWin.setPos(handX + handWin.w + TILE, TILE);
-const row2 = TILE + Math.max(vesselWin.h, handWin.h, ledgerWin.h) + TILE;
+handWin.setPos(handX, TOP);
+vesselWin.setPos(30, TOP);
+ledgerWin.setPos(handX + handWin.w + TILE, TOP);
+const row2 = TOP + vesselWin.h + TILE;
 
 // ---- the cheat panel (the F2 hotkey recalls it; the header click collapses) ----
 const cheats = DevPanel.fromSpec({

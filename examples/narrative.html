@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — The Whispering Stage</title>
-<!-- @demo   The Whispering Stage: letterboxed portrait dialogue on a typewriter, a timed choice, a parchment journal and document, one-line subtitles, and a sanity slider that makes the interface itself tremble.
+<!-- @demo   Speak to the lighthouse keeper in his lantern room. Timed replies record obligations, the sanity slider can unlock a response, and readers can open the journal and harbor ledger.
      @shows  LetterboxBars, TypewriterText, ChoiceList, Journal, DocumentViewer, SubtitleBar, SanityFX, DialogPanel, QuestTracker, LoadingVeil, EldToast, RadialMenu, Slider, TextNode
      @params ?freeze=1 — bit-stable snapshot boot (sanity 0, bars hidden, text landed) · ?assert=1 — the in-page suite titles its own PASS count -->
 
@@ -15,7 +15,9 @@
      offsets (hit rects never move) while the vignette breathes; sanity 0 restores
      every pixel exactly. The letterbox engages EldNotify do-not-disturb — sends
      route to the log until the bars leave. -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -33,40 +35,23 @@ import {
   RadialMenu, Slider, TextNode, EldNotify, EldEvents, COLORS, FONTS,
 } from '../src/lovecraft-ui.js';
 
+import { initGame, loadGameIcons, settleGameArt, heading, panelButton } from './shared/game-ui.js';
+import { portraitPrint, deskScene } from './shared/illustration.js';
+
 const params = new URLSearchParams(location.search);
 const FROZEN = params.has('freeze');
 const ASSERT = params.has('assert');
 // the suite needs the vignette live (SanityFX pulses it); the snapshot boot stays bare
-Eldritch.init(FROZEN ? { background: false, vignette: false, timerDriven: true, contextMenu: false }
+const engine = await initGame(FROZEN ? { background: false, vignette: false, timerDriven: true, contextMenu: false }
   : ASSERT ? { background: false, vignette: true, timerDriven: true, contextMenu: false }
   : { contextMenu: false }); // the ground circle rides right-click
-const engine = Eldritch.engine;
 
-// ---- the icon pack (optional download): the RE-SKIN idiom ----
-// `as:` points at icon ids this page ALREADY uses, so the registry re-bakes those NAMES
-// in place: every live quad follows with no page code and no atlas movement.
-// `fallback: 'none'` leaves the procedural art standing when assets/ is absent, which is
-// the shipped default - the pack is an optional download and the page must not need it.
-// Skipped under FROZEN: --screenshot captures at the load event and cannot wait for an
-// async decode, so frozen baselines run on the procedural art by necessity.
-if (!FROZEN) {
-  Eldritch.loadIcons({
-    base: '../assets/icons', fallback: 'none',
-    icons: [
-      { id: 'ico-3649', as: 'book' },
-      { id: 'ico-0210', as: 'shield' },
-      { id: 'ico-0513', as: 'sword' },
-      { id: 'ico-0489', as: 'blindinglight' },
-      { id: 'ico-0707', as: 'arrows' },
-      { id: 'ico-0307', as: 'leafs' },
-      { id: 'ico-0394', as: 'deathkiss' },
-      { id: 'ico-0017', as: 'fireball' },
-      { id: 'ico-0078', as: 'fireball2' },
-    ],
-  });
-}
+loadGameIcons(['book']);
 
 window.engine = engine;
+portraitPrint(engine, 'portrait.player', 'investigator', .51, .40, .77);
+portraitPrint(engine, 'portrait.target', 'keepers-study', .654, .255, .50);
+deskScene(engine, 'keepers-study', .08);
 
 // ---- the stage ----
 const CPS = FROZEN || ASSERT ? 0 : 28; // frozen/assert boots land text instantly; the suite drives its own reveals
@@ -79,11 +64,10 @@ const SCRIPT = [
 let scriptAt = 0;
 
 const dialog = new DialogPanel({
-  width: 470,
+  width: 510,
   portrait: SCRIPT[0].portrait, speaker: SCRIPT[0].speaker, text: SCRIPT[0].text,
   typewriter: CPS,
 });
-dialog.setPos(70, 380);
 engine.layers.background.add(dialog);
 
 const choice = new ChoiceList({
@@ -99,10 +83,8 @@ const choice = new ChoiceList({
     { id: 'secret', text: 'The hidden door', hidden: true },
   ],
 });
-choice.setPos(580, 392);
 engine.layers.background.add(choice);
 if (choice.timerRing) {
-  choice.timerRing.setPos(902, 396);
   engine.layers.background.add(choice.timerRing);
 }
 
@@ -110,7 +92,6 @@ const journal = new Journal({
   width: 380, height: 268,
   entries: [{ id: 'arrival', title: 'The Arrival', body: 'The town of {b}Wael{/} keeps its shutters closed against the sea. Someone has paid my passage and my silence.', read: true }],
 });
-journal.setPos(70, 64);
 engine.layers.background.add(journal);
 
 const doc = new DocumentViewer({
@@ -118,7 +99,6 @@ const doc = new DocumentViewer({
   title: 'Harbor Ledger, Final Page',
   text: 'Entry the last: the {b}Grief of Wael{/} put out at dusk against all counsel. The lamp was lit. The lamp was answered.\n\nNo hand signed the return column.',
 });
-doc.setPos(490, 64);
 engine.layers.background.add(doc);
 
 const bars = new LetterboxBars({ coverage: 0.12 });
@@ -152,12 +132,13 @@ if (!INSTRUMENTED) {
 // ---- the obligations the parley leaves behind (absorbed from dialogs-quests) ----
 // A conversation that changes nothing is a cutscene. The choice commits into a real
 // tracker, so the scene has a consequence you can still see after it ends.
-const quests = new QuestTracker({ header: 'Obligations', width: 250, quests: [] });
-quests.setPos(940, 64);   // the right margin the document leaves free
+const quests = new QuestTracker({ header: 'Current objective', width: 250, quests: [] });
+quests.visible = false;
 engine.layers.background.add(quests);
 let obligation = null;
 function takeObligation(id) {
   if (obligation) return;
+  quests.visible = true;
   obligation = quests.addQuest(id === 'climb' ? {
     title: 'The Lamp Room',
     objectives: [
@@ -186,7 +167,6 @@ function takeObligation(id) {
 const sanityLabel = new TextNode('Sanity', {
   font: FONTS.header, size: 13, smallCaps: true, letterSpacing: 2, color: COLORS.accent,
 });
-sanityLabel.setPos(220, 668);
 engine.layers.background.add(sanityLabel);
 // the fray gate: the slider is the REAL unlock path for the sealed choice
 const FRAY_GATE = 0.65;
@@ -206,10 +186,32 @@ const sanitySlider = new Slider({
 });
 // programmatic sets ride 'change'; drags ride onInput — the test suite hears both
 sanitySlider.on('change', (e) => { sanity.set(e.value / 100, { silent: true }); gateBurn(e.value / 100); });
-sanitySlider.setPos(290, 662);
 engine.layers.background.add(sanitySlider);
+const title = heading('The Lighthouse Keeper');
+const journalButton = panelButton('Journal', journal);
+const ledgerButton = panelButton('Harbor ledger', doc);
+engine.layers.background.add(title, journalButton, ledgerButton);
+function placeStage() {
+  const W = engine.width, H = engine.height;
+  const left = Math.max(28, Math.round((W - 1040) / 2));
+  const top = bars.shown ? Math.round(H * .12) + 12 : 22;
+  const stageY = Math.max(Math.round(H * .58), top + 59 + journal.h + 12);
+  title.setPos(left, top);
+  journalButton.setPos(left + title.w + 44, top + 2);
+  ledgerButton.setPos(journalButton.x + journalButton.w + 12, top + 2);
+  dialog.setPos(left, stageY);
+  choice.setPos(left + dialog.w + 36, stageY);
+  choice.timerRing?.setPos(choice.x + choice.w + 12, stageY + 4);
+  sanityLabel.setPos(choice.x, choice.y + choice.h + 16);
+  sanitySlider.setPos(choice.x + 78, sanityLabel.y - 5);
+  journal.setPos(left, top + 59);
+  doc.setPos(left + journal.w + 16, top + 59);
+  quests.setPos(W - 28 - quests.w, top + 62);
+}
+engine.bus.on('resize', placeStage);
+placeStage();
 // the page's named handles: names, never coordinates
-window.__narrative = { choice, sanitySlider, quests, journal,
+window.__narrative = { choice, sanitySlider, quests, journal, journalButton, ledgerButton, dialog,
   obligation: () => obligation,
   burnRow: () => choice._rows[choice.items.findIndex((it) => it.id === 'burn')],
   ground: () => ground };
@@ -233,7 +235,10 @@ const ground = new RadialMenu({
 });
 ground.on('select', ({ id, path }) => {
   if (path[0] === 'mind') sanitySlider.setValue(id === 'fray' ? 80 : 0, { silent: false });
-  else if (path[0] === 'journal') journal.setPage(id === 'next' ? (journal.page ?? 0) + 1 : 0);
+  else if (path[0] === 'journal') {
+    journalButton.setChecked(true, { silent: false });
+    journal.setPage(id === 'next' ? (journal.page ?? 0) + 1 : 0);
+  }
 });
 engine.bus.on('pointerdown', (e) => {
   if (e.button !== 2 || e.target) return;
@@ -244,11 +249,13 @@ engine.bus.on('pointerdown', (e) => {
 // the bars close over the parley on the first advance and lift when the choice lands
 dialog.on('advance', () => {
   if (!bars.shown) bars.show();
+  placeStage();
   scriptAt = (scriptAt + 1) % SCRIPT.length;
   dialog.setEntry(SCRIPT[scriptAt]);
 });
 choice.on('choice', ({ id, timeout }) => {
   if (bars.shown) bars.hide();
+  placeStage();
   if (!timeout) takeObligation(id);
   if (timeout) {
     subtitles.say({ speaker: 'The Keeper', text: 'The tide does not wait on your nerve.', duration: 3 });
@@ -267,7 +274,8 @@ choice.on('choice', ({ id, timeout }) => {
 
 // ---- READY / ASSERT ----
 if (!ASSERT) {
-  setTimeout(() => {
+  setTimeout(async () => {
+    if (FROZEN) await settleGameArt(engine);
     document.title = window.__errs.length ? 'NARRATIVE BOOT FAIL: ' + window.__errs[0] : 'NARRATIVE READY';
   }, 1000);
 } else {

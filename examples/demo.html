@@ -4,11 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Interactive Demo</title>
-<!-- @demo   The full interactive showcase: every widget, window, and system on one scrolling page.
-     @shows  EldWindow, EldPopup, EldDragDrop, EldTooltip, EldEvents, Button, IconButton, TextField, Toggle, Radio, Slider, Select, ProgressBar, EventLog, Table, UnitFrame, Minimap, QuestTracker, CharacterPanel, SettingsPanel, Globe, CastBar, RadialMenu
+<!-- @demo   Browse live controls, open windows and jump from a widget to a playable scene that uses it.
+     @shows  EldWindow, EldPopup, EldDragDrop, EldTooltip, EldEvents, Button, IconButton, TextField, Toggle, Radio, Slider, Select, ProgressBar, EventLog, Table, UnitFrame, Minimap, QuestTracker, CharacterPanel, SettingsPanel, Globe, CastBar, RadialMenu, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, pinned clock) · ?assert=1 — the in-page suite titles its own PASS count · ?scroll=N — pre-scroll the page N px · ?spawn=1 — open the spawn-window showcase · ?shrink=1 — shrink the settings window to force both scrollbars · ?spawnchar=1 — open the character panel window · ?gamepad=1 — show the controller hint overlay -->
 
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
+<link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -22,12 +25,14 @@ const __consoleError = console.error.bind(console);
 console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a); };
 </script>
 <script type="module">
+import { partyPrints, equipmentPrint } from './shared/illustration.js';
+import { initShowcase, loadGameIcons, displayFace } from './shared/game-ui.js';
 import {
   Eldritch, EldWindow, EldPopup, EldDragDrop, EldTooltip, EldEvents,
   Button, IconButton, TextField, Toggle, ToggleLabel, Radio, RadioLabel, Slider, Select, ProgressBar,
   Window, ActionSlot, CpSlot, IconPalette, ActionbarLock,
   EventLog, Table, UnitFrame, Minimap, QuestTracker, CharacterPanel, SettingsPanel, TalentPanes, Globe, CastBar, FloatText,
-  UINode, QuadNode, NineSliceNode, TextNode, ScrollArea,
+  UINode, QuadNode, NineSliceNode, ImageNode, TextNode, ScrollArea,
   ABILITY_ICON_IDS, formatIconName, runAudit, hitTest,
   COLORS, FONTS, METRICS, column, row, grid, clamp, fitChildren, contentExtent, RadialMenu,
 } from '../src/lovecraft-ui.js';
@@ -47,36 +52,15 @@ const ASSERT = new URLSearchParams(location.search).has('assert');
 const INSTRUMENTED = FROZEN || ASSERT
   || ['audit', 'torture', 'resize'].some((k) => new URLSearchParams(location.search).has(k));
 const NAV_LOCKED = INSTRUMENTED;
-Eldritch.init(FROZEN || ASSERT
+const engine = await initShowcase(FROZEN || ASSERT
   ? { ...SCALE_OPT, background: false, vignette: false, timerDriven: true, contextMenu: false }
-  : { ...SCALE_OPT, contextMenu: false }); // the ground circle rides right-click
-const engine = Eldritch.engine;
-
-// ---- the icon pack (optional download): the RE-SKIN idiom ----
-// `as:` points at icon ids this page ALREADY uses, so the registry re-bakes those NAMES
-// in place: every live quad follows with no page code and no atlas movement.
-// `fallback: 'none'` leaves the procedural art standing when assets/ is absent, which is
-// the shipped default - the pack is an optional download and the page must not need it.
-// Skipped under FROZEN: --screenshot captures at the load event and cannot wait for an
-// async decode, so frozen baselines run on the procedural art by necessity.
-const packSkinned = new Set(); // AS-names the pack actually re-skinned (tooltips tell the truth)
-if (!FROZEN) {
-  Eldritch.loadIcons({
-    base: '../assets/icons', fallback: 'none',
-    icons: [
-      { id: 'ico-3649', as: 'book' },
-      { id: 'ico-0210', as: 'shield' },
-      { id: 'ico-0513', as: 'sword' },
-      { id: 'ico-0489', as: 'blindinglight' },
-      { id: 'ico-0707', as: 'arrows' },
-      { id: 'ico-0307', as: 'leafs' },
-      { id: 'ico-0394', as: 'deathkiss' },
-      { id: 'ico-0017', as: 'fireball' },
-      { id: 'ico-0078', as: 'fireball2' },
-    ],
-  }).then((r) => { for (const name of r?.registered ?? []) packSkinned.add(name); });
-}
-
+  : { ...SCALE_OPT, contextMenu: false },
+  'foreshore', 0.52);
+const [{ registered, missing }] = await Promise.all([
+  loadGameIcons(ABILITY_ICON_IDS), equipmentPrint(engine),
+  partyPrints(engine, ['player', null, null, 'brine', 'keeper', 'target']),
+]);
+const packSkinned = new Set(missing.length ? [] : registered);
 window.engine = engine;
 window.Eldritch = Eldritch;
 const T = engine.textures;
@@ -103,33 +87,28 @@ const sections = [];
 pageCol.onLayout = function () {
   this.x = Math.max(12, Math.round((engine.width - PAGE_W) / 2));
   this.w = PAGE_W;
-  const h = column(sections, { x: 0, y: 0, gap: 46 });
-  // Frozen shots pin the page height to a constant: a borderline word-wrap BELOW the
-  // fold (sub-pixel text-measure jitter between runs) otherwise moves the page
-  // scrollbar thumb by a pixel — the one nondeterministic tile in the -Snap baseline
-  // . Every content pixel above the fold is unaffected. If the demo ever
-  // outgrows 4096 the -Snap advisory will flicker again — raise the constant then.
-  this.h = FROZEN ? 4096 : h + 120;
+  const h = column(sections, { x: 0, y: 0, gap: 30 });
+  this.h = h + 96;
 };
 
 // Sections auto-size to their children; the `height` argument is only an initial hint.
 function section(title, height, subtitle = '') {
   const s = new UINode({ name: 'sec:' + title });
   const h2 = new TextNode(title, {
-    font: FONTS.header, size: 24, color: COLORS.accent, smallCaps: true, letterSpacing: 2,
+    font: displayFace, size: 29, color: COLORS.bone,
     shadow: { color: 'rgba(0,0,0,0.9)', dx: 1, dy: 2, blur: 4 },
   });
   h2.setPos(0, 0);
   s.add(h2);
   let sub = null;
   if (subtitle) {
-    sub = new TextNode(subtitle, { size: 12, color: COLORS.textFaint, multiline: true, maxWidth: PAGE_W - 40 });
-    sub.setPos(2, 32);
+    sub = new TextNode(subtitle, { size: 14, color: COLORS.text, shadow: METRICS.textShadow, multiline: true, maxWidth: PAGE_W - 40 });
+    sub.setPos(1, 38);
     s.add(sub);
   }
   s.setSize(PAGE_W, height);
   // body starts below the MEASURED subtitle (it may wrap to several lines)
-  s.bodyY = sub ? 32 + sub.h + 12 : 42;
+  s.bodyY = sub ? 38 + sub.h + 14 : 44;
   s.onLayout = function () {
     fitChildren(this, { minH: 80 });
     this.w = PAGE_W;
@@ -149,9 +128,9 @@ function card(parent, x, y, w, h, title = '') {
   c.setRect(x, y, w, h);
   let rule = null;
   if (title) {
-    const t = new TextNode(title, { font: FONTS.header, size: 15, color: COLORS.bone, smallCaps: true, letterSpacing: 1 });
+    const t = new TextNode(title, { font: FONTS.header, size: 15, color: COLORS.accent, smallCaps: true, letterSpacing: 1 });
     t.setPos(14, 10);
-    rule = new QuadNode({ color: 0x39443a, opacity: 0.8 });
+    rule = new QuadNode({ color: COLORS.border, opacity: 0.8 });
     rule.fitExclude = true;
     c.add(t, rule);
     c.bodyY = 44;
@@ -175,38 +154,60 @@ function label(parent, text, x, y, opts = {}) {
   return t;
 }
 
-// ---------- header ----------
+// Pair component examples with the scene that uses them. A preview is
+// optional. If it cannot load, the description and link still work.
+const previewLoads = [];
+function seeInGame(section, path, name, detail) {
+  const c = card(section, 568, section.bodyY, 532, 150);
+  const art = new Image();
+  art.src = '../assets/site/previews/' + path + '.webp';
+  const thumb = new ImageNode({ texture: T.get('minimap.image'), fit: 'contain' });
+  thumb.setRect(16, 16, 208, 117);
+  c.add(thumb);
+  previewLoads.push(art.decode().then(() => {
+    if (!thumb.disposed) thumb.setSource(art);
+  }, () => {}));
+  label(c, name, 244, 16, { size: 21, font: displayFace, color: COLORS.bone });
+  label(c, detail, 244, 48, { size: 13, color: COLORS.textMuted, multiline: true, maxWidth: 266 });
+  const open = new Button('Open demo', {
+    onClick: () => { if (!NAV_LOCKED) location.href = path + '.html'; },
+  });
+  open.setPos(244, 96);
+  c.add(open);
+}
 
-const headerSec = new UINode({});
-const h1 = new TextNode('LovecraftUI Interactive Demo', {
-  font: FONTS.header, size: 38, color: COLORS.accent, smallCaps: true, letterSpacing: 3,
-  shadow: { color: 'rgba(0,0,0,0.95)', dx: 2, dy: 3, blur: 6 },
+// Chapter links use measured section positions. They stay valid after fonts,
+// scaling or a wrapping description change the height of an earlier section.
+const headerSec = new UINode({ name: 'showcase' });
+const titleShadow = { color: 'rgba(0,0,0,.96)', dx: 1, dy: 2, blur: 5 };
+label(headerSec, 'LOVECRAFT UI', 2, 28, {
+  font: FONTS.header, letterSpacing: 4, size: 13, color: COLORS.accent, shadow: titleShadow,
 });
-const sub1 = new TextNode('A Lovecraftian WebGL interface library — carved stone, deep water, and things best left sealed.', { size: 13, color: COLORS.textMuted });
-const sub2 = new TextNode('Every texture is generated at runtime. Rendered entirely with three.js. Fully interactive.', { size: 12, color: COLORS.textFaint });
-headerSec.add(h1, sub1, sub2);
-headerSec.onLayout = function () {
-  h1.setPos(Math.round((PAGE_W - h1.w) / 2), 24);
-  sub1.setPos(Math.round((PAGE_W - sub1.w) / 2), 78);
-  sub2.setPos(Math.round((PAGE_W - sub2.w) / 2), 100);
-};
-headerSec.setSize(PAGE_W, 130);
+label(headerSec, 'Widget showcase', 0, 46, {
+  font: displayFace, size: 56, color: COLORS.bone, shadow: titleShadow,
+});
+label(headerSec, 'Explore live controls, from a single button to a complete combat HUD.', 2, 120,
+  { size: 15, color: COLORS.text, shadow: titleShadow });
+const jumps = [
+  ['Controls', 'Taking Input'], ['Tables', 'Tables That Sort'],
+  ['HUD', 'Vitals and Effects'], ['Liquid orbs', 'Beyond the DOM'],
+].map(([name, target]) => new Button(name, { minWidth: 94, onClick: () => {
+  const entry = sections.find(s => s.name === 'sec:' + target);
+  if (entry) page.setScroll(entry.y - 24);
+} }));
+const browse = new Button('All showcases', { onClick: () => { if (!NAV_LOCKED) location.href = 'index.html'; } });
+browse.setPos(PAGE_W - browse.w, 49);
+headerSec.add(...jumps, browse);
+row(jumps, { x: 0, y: 160, gap: 10 });
+headerSec.setSize(PAGE_W, 202);
 sections.push(headerSec);
 pageCol.add(headerSec);
 
-// ---------- 1. popup dialogs ----------
+// ---------- dialogs and windows ----------
+const launchers = section('Windows and dialogs', 230,
+  'Drag a title bar to move a window. Resize from an edge, or minimize to the taskbar.');
 {
-  const s = section('Asking Before You Act', 150, 'Modal confirmations, prompts, and custom button sets. Escape cancels in one press; a second show() queues behind the first.');
-  // 102, the FITTED height, not a round 104: a declared card height above the fold
-  // that differs from what fitChildren computes paints one frame at the declared
-  // size and then shifts everything below it by the delta on the next layout pass
-  // — and --screenshot captures at the load event, landing on EITHER side. This
-  // 2px was the "demo mid-text-settle race" that flaked the frozen shots for releases
-  // (3.06%, 3.908%, 3.583% @2x today — all this cascade).
-  const c = card(s, 0, s.bodyY, 540, 102, 'Sealed Confirmations');
-  // (sweep) EVERY card on this page now declares its FITTED height,
-  // measured from the settled frozen frame — a declared height fitChildren
-  // corrects is a one-frame layout jump racing --screenshot (the law above).
+  const c = card(launchers, 0, launchers.bodyY, 348, 146, 'Confirm an action');
   const b1 = new Button('Open the Door', {
     onClick: () => EldPopup.show({
       title: 'Confirm Action',
@@ -223,42 +224,32 @@ pageCol.add(headerSec);
       onCancel: () => EldEvents.log('Burning cancelled'),
     }),
   });
-  b1.setPos(16, c.bodyY + 4);
-  b2.setPos(16 + b1.w + 14, c.bodyY + 4);
-  c.add(b1, b2);
+  for (const [i, button] of [b1, b2].entries()) {
+    button.setRect(16, c.bodyY + i * 48, c.w - 32, 38);
+    c.add(button);
+  }
 }
 
-// ---------- 2. window manager ----------
-// the little parent frame is GONE. Windows are viewport citizens
-// now — they mount on the engine's own windows layer, roam the whole screen,
-// and every one OPENS AT THE CENTRE OF THE CURRENT VIEW (the layer is
-// viewport-fixed, so screen centre is view centre however deep the page is
-// scrolled), cascading a few pixels per additional window so nothing stacks
-// exactly. The card keeps only the spawn row; its height is the re-measured
-// fit of that row (the card law).
 {
-  const s = section('Windows the Player Moves', 158, 'Draggable, resizable, minimizable, anywhere on the screen. Each opens at the centre of your view; the taskbar collects them.');
-  const btnRow = new UINode({});
-  btnRow.setRect(0, s.bodyY, PAGE_W, 90);
-  s.add(btnRow);
-
+  const btnRow = card(launchers, 368, launchers.bodyY, 732, 146, 'Open a window');
   const spawnButtons = [
-    new Button('Open Reliquary', { onClick: () => { createReliquary(); EldEvents.log('Reliquary window opened'); } }),
-    new Button('Open Rituals', { onClick: () => { createRituals(); EldEvents.log('Rituals window opened'); } }),
-    new Button('Open Tasks', { onClick: () => { createTaskGrimoire(); EldEvents.log('Task grimoire opened'); } }),
+    new Button('Reliquary', { onClick: () => { createReliquary(); EldEvents.log('Reliquary window opened'); } }),
+    new Button('Rituals', { onClick: () => { createRituals(); EldEvents.log('Rituals window opened'); } }),
+    new Button('Tasks', { onClick: () => { createTaskGrimoire(); EldEvents.log('Task grimoire opened'); } }),
     new Button('View Quest', { onClick: () => { openQuestWindow(); EldEvents.log('Quest details opened'); } }),
     new Button('Investigator', { onClick: () => { openCharacterPanel(); EldEvents.log('Investigator panel opened'); } }),
-    new Button('Configurations', { onClick: () => { openSettingsPanel(); EldEvents.log('Occult configurations opened'); } }),
-    new Button('Forbidden Sciences', { onClick: () => { openForbiddenSciences(); EldEvents.log('Forbidden Sciences opened'); } }),
+    new Button('Settings', { onClick: () => { openSettingsPanel(); EldEvents.log('Occult configurations opened'); } }),
+    new Button('Skill trees', { onClick: () => { openForbiddenSciences(); EldEvents.log('Forbidden Sciences opened'); } }),
   ];
   window.__demoSciBtn = spawnButtons[6]; // suite + driver handle (block-scoped otherwise)
   btnRow.add(...spawnButtons);
-  // two lanes of doors: seven measured faces overran the column in one line
-  // (the small-caps serif runs wide — the eyeball caught the seventh clipping
-  // at the viewport edge while every instrument read green)
-  btnRow.onLayout = () => {
-    row(spawnButtons.slice(0, 4), { x: 0, y: 0, gap: 10 });
-    row(spawnButtons.slice(4), { x: 0, y: 50, gap: 10 });
+  btnRow.layoutContent = () => {
+    for (const [i, button] of spawnButtons.entries()) {
+      const n = i < 4 ? 4 : 3;
+      const width = Math.floor((btnRow.w - 32 - (n - 1) * 12) / n);
+      const col = i < 4 ? i : i - 4;
+      button.setRect(16 + col * (width + 12), btnRow.bodyY + (i < 4 ? 0 : 48), width, 38);
+    }
   };
 }
 
@@ -568,13 +559,14 @@ function openForbiddenSciences() {
 
 // ---------- 3. drag & drop ----------
 {
-  const s = section('The Action Bar', 400, 'Drag rites between slots and the palette. The lock pins them; the same public path a hotkey or gamepad-A takes fires them.');
-  const c1 = card(s, 0, s.bodyY, 540, 130, 'Reliquary of Icons (infinite source)');
+  const s = section('Action bar', 242, 'Drag a rite to a slot, then click to cast. Lock the bar to keep your layout in place.');
+  const c1 = card(s, 0, s.bodyY, 540, 172, 'Available rites');
   const palette = new IconPalette(ABILITY_ICON_IDS, { perRow: 9 });
   palette.setPos(14, c1.bodyY);
   c1.add(palette);
+  label(c1, 'The same rite can fill more than one slot.', 16, 138, { size: 13, color: COLORS.textMuted });
 
-  const c2 = card(s, 0, c1.y + c1.h + 16, 540, 172, 'Action Bar');
+  const c2 = card(s, 560, s.bodyY, 540, 172, 'Equipped rites');
   const slotRow = new UINode({ name: 'actionBar' });
   const slots = [];
   for (let i = 0; i < 12; i++) {
@@ -588,6 +580,7 @@ function openForbiddenSciences() {
   lock.setPos(14 + 6 * METRICS.slotSize + 10, c2.bodyY + Math.round((2 * METRICS.slotSize - lock.h) / 2));
   EldDragDrop.registerLock(lock);
   c2.add(slotRow, lock);
+  label(c2, 'Lock layout', lock.x + lock.w + 6, c2.bodyY + 48, { size: 13, color: COLORS.textMuted });
   slotRow.on('slotchange', (e) => EldEvents.log(`Slot ${e.slot}: ${e.action} "${e.icon}"`, 'SLOT'));
   slotRow.on('action-triggered', () => {});
   // radial-chain demonstration: the BAR is the provider. A right-click on
@@ -612,7 +605,7 @@ function openForbiddenSciences() {
 
 // ---------- 4. event handling ----------
 {
-  const s = section('Telling the Player What Happened', 320, 'The event log, corner toasts, and the notification routing that decides which of them a message deserves.');
+  const s = section('Events and notifications', 320, 'Try the controls and watch their messages appear in the ledger.');
   const c1 = card(s, 0, s.bodyY, 420, 274, 'Interactive Controls');
   let y = c1.bodyY;
   const tf = new TextField({ placeholder: 'Inscribe a name...', width: 240 });
@@ -645,7 +638,7 @@ function openForbiddenSciences() {
 
 // ---------- 5. icon gallery ----------
 {
-  const s = section('The Icon Vocabulary', 330, 'Every glyph has a procedural painter — no image files are required — and the optional painted pack re-skins the same ids in place. The Icon Vault holds all 3,840.');
+  const s = section('The Icon Vocabulary', 330, 'The Icon Vault holds 3,840 painted icons. Each icon keeps the same ID when you replace its artwork.');
   const c1 = card(s, 0, s.bodyY, 540, 120, 'Rites & Invocations');
   ABILITY_ICON_IDS.forEach((id, i) => {
     const q = new QuadNode({ texture: T.get(`icon.${id}`), interactive: true });
@@ -654,7 +647,7 @@ function openForbiddenSciences() {
     // function — a claim baked at build time called painted art "procedural"
     EldTooltip.attach(q, () => ({
       title: formatIconName(id),
-      desc: packSkinned.has(id) ? 'Painted pack art, re-skinned in place.' : 'A procedurally-drawn glyph.',
+      desc: packSkinned.has(id) ? 'Painted ability icon.' : 'Ability icon.',
     }));
     c1.add(q);
     const cap = label(c1, id.length > 8 ? id.slice(0, 7) + '…' : id, 0, 0, { size: 10 });
@@ -685,7 +678,7 @@ function openForbiddenSciences() {
 
 // ---------- 6. form elements ----------
 {
-  const s = section('Taking Input', 250, 'Fields, toggles, radios, sliders and selects — every one speaking the same value contract: .value, setValue(v, {silent}), input and change.');
+  const s = section('Taking Input', 250, 'Type in a field, choose a value or adjust a slider. The event ledger records each change.');
   const c1 = card(s, 0, s.bodyY, 260, 146, 'Text Inscription');
   // the uniform contract in action: a length cap enforced at the source, Enter -> submit
   const f1 = new TextField({
@@ -726,7 +719,8 @@ function openForbiddenSciences() {
 {
   // section hint 272, not 330: the measured window is ~212 tall now (5 rows,
   // no dead band) and the hint tracks the fitted height
-  const s = section('Panels That Stay Put', 272, 'The static Window: chrome that never moves, for the parts of a HUD the player should not be able to drag away.');
+  const s = section('Panels That Stay Put', 272, 'A fixed panel keeps important stats in place while other windows move.');
+  seeInGame(s, 'inventory', 'The Reliquary', 'Compare equipment, split a stack or visit the merchant.');
   // no width/height: measured — the 350x260 literal kept ~55px of dead
   // stone under the last stat row
   const win = new Window({
@@ -737,7 +731,7 @@ function openForbiddenSciences() {
         const line = new UINode({});
         const lab = new TextNode(k, { size: 13, color: COLORS.textFaint });
         const val = new TextNode(String(v), { size: 13, weight: 'bold', color: COLORS.accent });
-        const rule = new QuadNode({ color: 0x6fd18b, opacity: 0.12 });
+        const rule = new QuadNode({ color: COLORS.accent, opacity: 0.12 });
         line.add(lab, val, rule);
         line.setSize(280, 26);
         lab.setPos(0, 3);
@@ -757,7 +751,7 @@ function openForbiddenSciences() {
 
 // ---------- 8. buttons ----------
 {
-  const s = section('Buttons, and Their Four States', 120, 'Rest, hover, press, disabled. Every clickable in the library owes you all four.');
+  const s = section('Buttons, and Their Four States', 120, 'Compare resting, hovered, pressed and disabled buttons.');
   const c = card(s, 0, s.bodyY, 640, 72);
   const btns = [
     new Button('Normal'),
@@ -771,12 +765,13 @@ function openForbiddenSciences() {
 
 // ---------- 9. progress bars ----------
 {
-  const s = section('Showing Progress', 190, 'Continuous and segmented. Values tween on the house 0.3s; assigning one directly is a defect, not a shortcut.');
+  const s = section('Showing Progress', 190, 'Watch the summoning advance alongside a fixed transcription meter.');
+  seeInGame(s, 'meters', 'Meters and readouts', 'Change the clock speed to see gauges and segmented bars update together.');
   const c = card(s, 0, s.bodyY, 540, 168, 'Summoning Progress');
   const lbl1 = new TextNode('', { size: 12, color: COLORS.textFaint });
-  const bar1 = new ProgressBar({ value: 75, width: 320 });
+  const bar1 = new ProgressBar({ value: 75, width: 508 });
   const lbl2 = new TextNode('Transcribing... 45%', { size: 12, color: COLORS.textFaint });
-  const bar2 = new ProgressBar({ value: 45, width: 320 });
+  const bar2 = new ProgressBar({ value: 45, width: 508 });
   lbl1.setPos(16, c.bodyY); bar1.setPos(16, c.bodyY + 18);
   lbl2.setPos(16, c.bodyY + 58); bar2.setPos(16, c.bodyY + 76);
   c.add(lbl1, bar1, lbl2, bar2);
@@ -803,7 +798,8 @@ function openForbiddenSciences() {
 
 // ---------- 10. static tooltip ----------
 {
-  const s = section('Lore on Hover', 290, 'Cursor-following, edge-flipping, markup-capable. Attach one to any node and it detaches itself when the node dies.');
+  const s = section('Lore on Hover', 290, 'Hover over a control to see a tooltip. It follows the cursor and flips at the edge of the screen.');
+  seeInGame(s, 'deckbuilder', 'The Drawn Hand', 'Inspect a card and see what each creature intends to do next.');
   const tipW = 300;
   const tip = new UINode({});
   const bg = new NineSliceNode(T.frame('tooltip.frame'));
@@ -830,7 +826,7 @@ function openForbiddenSciences() {
 
 // ---------- 11. table ----------
 {
-  const s = section('Tables That Sort', 260, 'Boots already ordered (sort: {column, ascending} — silent, construction is not an interaction); click a header to re-order, and the active sort re-applies after every row change. Pass virtual: true and five thousand rows cost one screenful.');
+  const s = section('Tables That Sort', 260, 'Click a column heading to sort the table. Click again to reverse the order.');
   const table = new Table({
     columns: [
       { label: 'Name', width: 300 },
@@ -857,16 +853,16 @@ function openForbiddenSciences() {
   const c1 = card(s, 0, s.bodyY, 420, 196, 'Contents of the Vault');
   const stats = [
     ['Generated textures', String(T.count)],
-    ['Image files shipped', '0'],
+    ['Required images', '0'],
     ['Behavior systems', '8'],
-    ['Widgets', '25+'],
+    ['Widgets', '70+'],
     ['Renderer', 'three.js (WebGL2)'],
   ];
   const rows = stats.map(([k, v]) => {
     const line = new UINode({});
     const lab = new TextNode(k, { size: 12, color: COLORS.textFaint });
     const val = new TextNode(v, { size: 12, weight: 'bold', color: COLORS.accent });
-    const rule = new QuadNode({ color: 0x6fd18b, opacity: 0.12 });
+    const rule = new QuadNode({ color: COLORS.accent, opacity: 0.12 });
     line.add(lab, val, rule);
     line.setSize(380, 24);
     lab.setPos(0, 2);
@@ -879,7 +875,7 @@ function openForbiddenSciences() {
 
   const c2 = card(s, 440, s.bodyY, 660, 133, 'Theme of the Deep');
   const p = new TextNode(
-    'LovecraftUI renders an entire game interface inside a single WebGL canvas. The stonework, icons, portraits, and maps are painted procedurally at load with a seeded generator — identical on every visit, yet no asset files exist. Windows, drag-and-drop, tooltips, dropdowns, tables, and text input behave as their DOM counterparts did, plus a few things only a 3D renderer can offer, like orbs with real liquid inside.',
+    'LovecraftUI draws windows, text, controls and liquid orbs on one WebGL canvas. It paints the frames at startup and loads illustrations and icons into the same scene. Drag a window, reorder your action bar or try a keyboard shortcut to see the controls work together.',
     { size: 12, color: COLORS.textMuted, multiline: true, maxWidth: 620, lineHeight: 19 });
   p.setPos(16, c2.bodyY);
   c2.add(p);
@@ -887,7 +883,7 @@ function openForbiddenSciences() {
 
 // ---------- 13. icon buttons ----------
 {
-  const s = section('Icon-Only Controls', 120, 'Any icon id works. Icon-only means tooltip-required — a glyph without a name is a guess.');
+  const s = section('Icon-Only Controls', 120, 'Hover over an icon to reveal its label.');
   const c = card(s, 0, s.bodyY, 420, 68);
   const kinds = [['cogwheel', 'Settings', 'Open the configurations'], ['puzzle', 'Addons', 'Manage bound addons'], ['rows', 'Menu', 'Open the main menu'], ['save', 'Save', 'Commit progress to the ledger'], ['tune', 'Audio', 'Adjust the drones']];
   const btns = kinds.map(([k, name, desc]) => {
@@ -906,6 +902,7 @@ function openForbiddenSciences() {
 let playerFrame, targetFrame;
 {
   const s = section('Vitals and Effects', 260, 'Portrait, level, health and mana, and a buff strip you can place on its own.');
+  seeInGame(s, 'game-hud', 'The Drowned Hall', 'Track health and status effects during a fight with the Star-Spawn.');
   playerFrame = new UnitFrame({
     name: 'Randolph Carter', portrait: 'portrait.player', level: 55,
     health: [255, 255], mana: [100, 100],
@@ -985,7 +982,8 @@ let playerFrame, targetFrame;
 // ---------- 15. minimap ----------
 {
   const s = section('Where You Are', 320, 'Zone, heading, zoom, and markers that answer clicks.');
-  const map = new Minimap({ zone: "R'lyeh Depths", zoneLevel: 'Level ??' });
+  seeInGame(s, 'strategy-hud', 'The War Table', 'Click the inset map to survey the coast and move your party.');
+  const map = new Minimap({ zone: "R'lyeh Depths", zoneLevel: 'Contested' });
   map.addMarker('enemy', 25, 35);
   map.addMarker('enemy', 70, 25);
   map.addMarker('enemy', 60, 70);
@@ -1000,6 +998,7 @@ let playerFrame, targetFrame;
 // ---------- 16. quest tracker ----------
 {
   const s = section('What You Owe', 260, 'Objectives that advance, complete and retire, each with a handle the game keeps.');
+  seeInGame(s, 'narrative', 'The Lighthouse Keeper', 'Make a promise, then read the journal to see how your choices unfold.');
   const qt = new QuestTracker({
     header: 'Obligations',
     quests: [
@@ -1023,7 +1022,7 @@ let playerFrame, targetFrame;
 
 // ---------- 17. three.js showcase ----------
 {
-  const s = section('Beyond the DOM', 360, 'Things a WebGL interface can do that a stylesheet cannot: orbs of true liquid, rendered in the same pass as the panels around them.');
+  const s = section('Beyond the DOM', 360, 'Watch liquid move inside each orb. Both orbs share the canvas with the controls around them.');
   const c2 = card(s, 0, s.bodyY, 460, 272, 'Vitality & Sanity');
   const orbH = new Globe({ kind: 'health', label: 'Vitality', value: 78, max: 100, radius: 44 });
   const orbS = new Globe({ kind: 'sanity', label: 'Sanity', value: 54, max: 100, radius: 44 });
@@ -1073,6 +1072,8 @@ let playerFrame, targetFrame;
   sections.push(f);
   pageCol.add(f);
 }
+
+if (FROZEN) await Promise.all(previewLoads);
 
 // frozen shots skip the boot log lines: their wall-clock timestamps are the one
 // nondeterministic pixel source on the page

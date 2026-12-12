@@ -22,7 +22,7 @@ import { TextNode, compileMarkup } from '../text.js';
 import { str } from '../strings.js';
 import { hitTest } from '../hit.js';
 import { COLORS, FONTS, METRICS } from '../theme.js';
-import { createCanvasTexture, texScale } from '../texgen.js';
+import { createCanvasTexture, texScale, resolveIcon } from '../texgen.js';
 import { isReducedMotion } from '../animate.js';
 import { commitChange, requireEngine, widgetsEngine, uisound, rarityColor, setNodeDisabled, abilityData } from './widgets.js';
 import { Window } from './windows.js';
@@ -42,12 +42,6 @@ function roundedPath(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r);
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
-}
-
-// registry icons resolve like every icon consumer: `icon.<id>` first, bare id second
-function iconTex(eng, id) {
-  const t = eng.textures;
-  return t.has?.(`icon.${id}`) ? t.get(`icon.${id}`) : t.get(id);
 }
 
 // ---------------- Card ----------------
@@ -87,8 +81,10 @@ export class Card extends UINode {
     this.add(this._glow);
 
     const full = this.cardSize === 'full';
-    if (this.art != null) {
-      this._artQuad = new QuadNode({ texture: iconTex(eng, this.art) });
+    const artTexture = this.art != null ? resolveIcon(eng.textures, this.art) : null;
+    this._landscape = artTexture?.image?.width > artTexture?.image?.height;
+    if (artTexture) {
+      this._artQuad = new QuadNode({ texture: artTexture });
       this._artQuad.auditAllow('containment');
       this.add(this._artQuad);
     } else this._artQuad = null;
@@ -102,7 +98,8 @@ export class Card extends UINode {
     // the 4.5:1 contrast law on the void plate; the trim, gem ring, and glow
     // carry the rarity identity instead
     this.nameText = new TextNode(this.name, {
-      font: FONTS.header, size: full ? 14 : 11, smallCaps: true, letterSpacing: 1,
+      font: FONTS.header, size: (full ? 14 : 11) + (this._landscape ? 4 : 0),
+      smallCaps: !this._landscape, letterSpacing: this._landscape ? 0 : 1,
       color: COLORS.bone, shadow: SHADOW,
       align: 'center', maxWidth: CW - 14, ellipsis: true,
     });
@@ -114,7 +111,7 @@ export class Card extends UINode {
     });
     this.typeText.auditAllow('containment', 'overlap');
     this.bodyText = new TextNode('', {
-      size: full ? 12 : 10, color: COLORS.text, shadow: SHADOW,
+      size: (full ? 12 : 10) + (this._landscape ? 2 : 0), color: COLORS.text, shadow: SHADOW,
       maxWidth: CW - 24, multiline: true, lineHeight: full ? 16 : 13,
     });
     this.bodyText.auditAllow('containment', 'overlap');
@@ -137,10 +134,11 @@ export class Card extends UINode {
     this._quad.setRect(0, 0, this.w, this.h);
     this._glow.setRect(2, 2, this.w - 4, this.h - 4);
     const artTop = Math.round(CH * 0.16);
-    const artH = Math.round(CH * 0.3);
+    const artH = Math.round(CH * (this._landscape ? 0.37 : 0.3));
     if (this._artQuad) {
       const s = Math.min(artH - 8, 52);
-      this._artQuad.setRect(Math.round((CW - s) / 2), artTop + Math.round((artH - s) / 2), s, s);
+      if (this._landscape) this._artQuad.setRect(9, artTop + 1, CW - 18, artH - 2);
+      else this._artQuad.setRect(Math.round((CW - s) / 2), artTop + Math.round((artH - s) / 2), s, s);
     }
     this.costText.setPos(Math.round(16 - this.costText.w / 2), Math.round(16 - this.costText.h / 2));
     this.nameText.setPos(Math.round((CW - this.nameText.w) / 2), artTop + artH + 6);
@@ -155,10 +153,12 @@ export class Card extends UINode {
     ctx.clearRect(0, 0, CW, CH);
     // the plate
     roundedPath(ctx, 1, 1, CW - 2, CH - 2, 8);
-    ctx.fillStyle = COLORS.voidBlack;
-    ctx.globalAlpha = 0.92;
+    const stock = ctx.createLinearGradient(0, 0, 0, CH);
+    stock.addColorStop(0, COLORS.stoneMid);
+    stock.addColorStop(.62, COLORS.abyss1);
+    stock.addColorStop(1, COLORS.voidBlack);
+    ctx.fillStyle = stock;
     ctx.fill();
-    ctx.globalAlpha = 1;
     // the rarity trim: an outer stroke and an inset echo
     ctx.strokeStyle = trim;
     ctx.lineWidth = 1.5;
@@ -169,9 +169,22 @@ export class Card extends UINode {
     roundedPath(ctx, 4.5, 4.5, CW - 9, CH - 9, 6);
     ctx.stroke();
     ctx.globalAlpha = 1;
+    // Inlaid pips carry the rarity color above the illustration.
+    const cx = CW / 2;
+    ctx.fillStyle = trim;
+    for (const dx of [-12, 0, 12]) {
+      const r = dx ? 2 : 4;
+      ctx.beginPath();
+      ctx.moveTo(cx + dx, 14 - r);
+      ctx.lineTo(cx + dx + r, 14);
+      ctx.lineTo(cx + dx, 14 + r);
+      ctx.lineTo(cx + dx - r, 14);
+      ctx.closePath();
+      ctx.fill();
+    }
     // the art well
     const artTop = Math.round(CH * 0.16);
-    const artH = Math.round(CH * 0.3);
+    const artH = Math.round(CH * (this._landscape ? 0.37 : 0.3));
     ctx.fillStyle = COLORS.accent;
     ctx.globalAlpha = 0.06;
     ctx.fillRect(8, artTop, CW - 16, artH);
@@ -182,7 +195,10 @@ export class Card extends UINode {
     // the gem socket (the cost number rides it as text)
     ctx.beginPath();
     ctx.arc(16, 16, 12, 0, Math.PI * 2);
-    ctx.fillStyle = COLORS.voidBlack;
+    const gem = ctx.createRadialGradient(12, 10, 1, 15, 17, 13);
+    gem.addColorStop(0, COLORS.stoneHi);
+    gem.addColorStop(1, COLORS.voidBlack);
+    ctx.fillStyle = gem;
     ctx.fill();
     ctx.strokeStyle = trim;
     ctx.lineWidth = 1.5;

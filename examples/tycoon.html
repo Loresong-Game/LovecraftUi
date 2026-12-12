@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Tycoon</title>
-<!-- @demo   The Counting House: a profit line that survives losses, department bars hanging below the zero line, a five-thousand-row finance ledger that expands and sorts without forgetting, and an advisor center whose counsel is prioritized, read, and jumped to.
-     @shows  LineChart, BarChart, TreeTable, NotificationCenter, SpeedControl, ResourceChip, RadialMenu, Window, Button, TextNode, UINode, QuadNode
+<!-- @demo   Run the Counting House from its treasury, signed income and ward charts, 5,000-row finance ledger and prioritized advisor notices. A notice opens its ward inspector.
+     @shows  LineChart, BarChart, TreeTable, NotificationCenter, SpeedControl, ResourceChip, RadialMenu, Window, Button, TextNode, UINode, QuadNode, NineSliceNode
      @params ?freeze=1 — bit-stable snapshot boot (static ledger, parked clocks) · ?assert=1 — the in-page suite titles its own PASS count -->
 
 <!-- the proof page. The profit line crosses zero and lives (the scale owns
@@ -17,7 +17,9 @@
      click jumps to the ward inspector (the entity-inspector recipe). Date strip
      + SpeedControl ship as the header recipe. Sparkline, the heatmap legend,
      and the crosshair fell per the cut line (tooltip-only ships). -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -31,9 +33,12 @@ console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a
 <script type="module">
 import {
   Eldritch, LineChart, BarChart, TreeTable, NotificationCenter, SpeedControl,
-  ResourceChip, RadialMenu, Window, Button, TextNode, UINode, QuadNode, COLORS, FONTS, hitTest,
+  ResourceChip, RadialMenu, Window, Button, TextNode, UINode, QuadNode, NineSliceNode, COLORS, FONTS, hitTest,
   makeResizable,
 } from '../src/lovecraft-ui.js';
+
+import { initGame, loadGameIcons, settleGameArt, caption, heading } from './shared/game-ui.js';
+import { deskScene } from './shared/illustration.js';
 
 const params = new URLSearchParams(location.search);
 const FROZEN = params.has('freeze');
@@ -42,36 +47,14 @@ const ASSERT = params.has('assert');
 // not behind a dead window (the 12s resting delay is gone)
 const INSTRUMENTED = FROZEN || ASSERT
   || params.has('audit') || params.has('torture') || params.has('resize');
-Eldritch.init(FROZEN || ASSERT
+const engine = await initGame(FROZEN || ASSERT
   ? { background: false, vignette: false, timerDriven: true, contextMenu: false }
   : { contextMenu: false }); // the ground circle rides right-click
-const engine = Eldritch.engine;
 
-// ---- the icon pack (optional download): the RE-SKIN idiom ----
-// `as:` points at icon ids this page ALREADY uses, so the registry re-bakes those NAMES
-// in place: every live quad follows with no page code and no atlas movement.
-// `fallback: 'none'` leaves the procedural art standing when assets/ is absent, which is
-// the shipped default - the pack is an optional download and the page must not need it.
-// Skipped under FROZEN: --screenshot captures at the load event and cannot wait for an
-// async decode, so frozen baselines run on the procedural art by necessity.
-if (!FROZEN) {
-  Eldritch.loadIcons({
-    base: '../assets/icons', fallback: 'none',
-    icons: [
-      { id: 'ico-3649', as: 'book' },
-      { id: 'ico-0210', as: 'shield' },
-      { id: 'ico-0513', as: 'sword' },
-      { id: 'ico-0489', as: 'blindinglight' },
-      { id: 'ico-0707', as: 'arrows' },
-      { id: 'ico-0307', as: 'leafs' },
-      { id: 'ico-0394', as: 'deathkiss' },
-      { id: 'ico-0017', as: 'fireball' },
-      { id: 'ico-0078', as: 'fireball2' },
-    ],
-  });
-}
+loadGameIcons([{ id: 'ico-2185', as: 'gold-coins' }]);
 
 window.engine = engine;
+deskScene(engine, 'lantern-harbor', .62);
 const shadow = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
 
 // Page placement must CHAIN a widget's own onLayout, never clobber it.
@@ -79,6 +62,22 @@ const place = (node, fn) => {
   const own = node.onLayout?.bind(node);
   node.onLayout = function () { own?.(); fn.call(this); };
 };
+
+// Chart legends and scrolling ledger rows share one opaque reading surface.
+function mountLedgerPanel(widget, arrange) {
+  const frame = engine.textures.frame('panel.dark');
+  const paper = new NineSliceNode(frame);
+  const panel = new UINode();
+  panel.add(paper, widget);
+  panel.onLayout = () => {
+    arrange(panel, frame);
+    widget.setPos(frame.l, frame.t);
+    panel.setSize(widget.w + frame.l + frame.r, widget.h + frame.t + frame.b);
+    paper.setSize(panel.w, panel.h);
+  };
+  engine.layers.background.add(panel);
+  return panel;
+}
 
 // deterministic ledger numbers (the seeded idiom — frozen shots stay bit-stable)
 function seededRng(seed) {
@@ -92,11 +91,17 @@ const rng = seededRng(0x1730);
 const TITHE_STATES = ['collected', 'in arrears', 'forgiven', 'refused', 'pending'];
 
 // ---- the header recipe: date strip + speed + the treasury chip ----
-const dateText = new TextNode('Autumn of the Third Year — The Drowned City', {
+const deskLeft = () => Math.max(24, Math.round((engine.width - 1240) / 2));
+const deskRight = () => engine.width - deskLeft();
+const title = heading('The Counting House');
+const treasuryName = caption('Treasury');
+engine.layers.background.add(title, treasuryName);
+place(title, function () { this.setPos(deskLeft(), 18); });
+const dateText = new TextNode('Autumn  ·  Year III', {
   font: FONTS.header, size: 14, smallCaps: true, letterSpacing: 2,
   color: COLORS.bone, shadow,
 });
-place(dateText, function () { this.setPos(24, 18); });
+place(dateText, function () { this.setPos(deskLeft(), 22 + title.h + 6); });
 // THE HUD LIVES ON `background`, NOT `overlay`. LAYER_ORDER is [background, windows,
 // dropdown, taskbar, overlay, ...], so `overlay` paints ABOVE `windows`. This page had
 // its whole HUD on overlay and opened the department inspector on the windows band
@@ -105,37 +110,46 @@ place(dateText, function () { this.setPos(24, 18); });
 // stick" defect. Same defect as social-hud, same one-line cause.
 engine.layers.background.add(dateText);
 const speed = new SpeedControl({});
-place(speed, function () { this.setPos(24, 44); });
+place(speed, function () { this.setPos(deskRight() - this.w, 29); });
 engine.layers.background.add(speed);
-const treasury = new ResourceChip({ icon: 'book', value: 12480, width: 120 });
-place(treasury, function () { this.setPos(engine.width - this.w - 24, 18); });
+const treasury = new ResourceChip({ icon: 'gold-coins', value: 12480, width: 120 });
+place(treasury, function () {
+  this.setPos(deskRight() - speed.w - this.w - 30, 46);
+  treasuryName.setPos(this.x, 21);
+});
 engine.layers.background.add(treasury);
 
 // ---- the profit line: three seasons, losses included ----
+const profitName = caption('Income & expenses');
+const wardName = caption('Ward balance');
+engine.layers.background.add(profitName, wardName);
 const profit = new LineChart({
-  title: 'Profit',
+  xTicks: (i) => String(i + 1),
   width: 420, height: 200,
   series: [
-    { name: 'Income', points: [420, 510, 480, 620, 700, 660, 810, 900] },
-    { name: 'Upkeep', points: [-380, -420, -390, -450, -520, -500, -560, -610] },
-    { name: 'Net', points: [40, 90, 90, 170, 180, 160, 250, 290] },
+    { name: 'Income', color: COLORS.positive, points: [420, 510, 480, 620, 700, 660, 810, 900] },
+    { name: 'Upkeep', color: COLORS.negative, points: [-380, -420, -390, -450, -520, -500, -560, -610] },
+    { name: 'Net', color: COLORS.quest, points: [40, 90, 90, 170, 180, 160, 250, 290] },
   ],
 });
-place(profit, function () { this.setPos(24, 96); });
-engine.layers.background.add(profit);
+const profitPanel = mountLedgerPanel(profit, panel => {
+  panel.setPos(deskLeft(), 116);
+  profitName.setPos(panel.x, panel.y - profitName.h - 5);
+});
 
 // ---- the department bars: gains above the zero line, losses hanging below ----
 const departments = new BarChart({
-  title: 'Wards',
   width: 380, height: 200,
   labels: ['Docks', 'Chapel', 'Market', 'Lamps', 'Warrens'],
   series: [
-    { name: 'Yield', points: [320, -120, 260, 140, -60] },
-    { name: 'Cost', points: [-180, -90, -140, -110, -70] },
+    { name: 'Yield', color: COLORS.positive, points: [320, -120, 260, 140, -60] },
+    { name: 'Cost', color: COLORS.negative, points: [-180, -90, -140, -110, -70] },
   ],
 });
-place(departments, function () { this.setPos(468, 96); });
-engine.layers.background.add(departments);
+mountLedgerPanel(departments, panel => {
+  panel.setPos(deskLeft() + profitPanel.w + 18, 116);
+  wardName.setPos(panel.x, panel.y - wardName.h - 5);
+});
 
 // ---- the finance ledger: five thousand rows behind the virtual window ----
 const WARD_NAMES = ['Docks', 'Chapel', 'Market', 'Lamps', 'Warrens', 'Breakwater', 'Saltworks', 'Foundry'];
@@ -193,18 +207,15 @@ const ledger = new TreeTable({
 });
 ledger.expanded.add('w0'); // the first ward opens for the shot
 ledger.setRows(ledgerRows);
-place(ledger, function () {
-  this.setPos(24, 348);
-  // the lane budget: the ledger takes what the advisor column leaves it
-  const lane = Math.max(420, engine.width - advisors.w - 72);
-  if (this.w !== lane) this.setSize(lane, this.h);
+mountLedgerPanel(ledger, (panel, frame) => {
+  panel.setPos(deskLeft(), 392);
+  const lane = Math.max(420, deskRight() - deskLeft() - advisors.w - 24);
+  ledger.setSize(lane - frame.l - frame.r, Math.max(210, engine.height - panel.y - 30 - frame.t - frame.b));
 });
-engine.layers.background.add(ledger);
-const ledgerLabel = new TextNode(`The Ledger (${rowCount} holdings)`, {
-  font: FONTS.header, size: 11, smallCaps: true, letterSpacing: 1,
-  color: COLORS.textMuted, shadow,
+const ledgerLabel = new TextNode(`Finance ledger  ·  ${rowCount.toLocaleString('en-US')} holdings`, {
+  font: FONTS.header, size: 22, color: COLORS.bone, shadow,
 });
-place(ledgerLabel, function () { this.setPos(24, 330); });
+place(ledgerLabel, function () { this.setPos(deskLeft(), 360); });
 engine.layers.background.add(ledgerLabel);
 
 // ---- the entity-inspector recipe: a ward window raised by counsel ----
@@ -243,7 +254,7 @@ const advisors = new NotificationCenter({
   },
 });
 place(advisors, function () {
-  this.setPos(engine.width - this.w - 24, 96);
+  this.setPos(deskRight() - this.w, 112);
   // anchored top-right → the grip lives bottom-left (opposite the anchor).
   // The old "lane budget" block here was DEAD CODE from birth: makeResizable's
   // return was discarded and NotificationCenter never sets `.grip`, so the
@@ -311,7 +322,8 @@ if (!INSTRUMENTED) {
 
 // ---- READY / ASSERT ----
 if (!ASSERT) {
-  setTimeout(() => {
+  setTimeout(async () => {
+    if (FROZEN) await settleGameArt(engine);
     document.title = window.__errs.length ? 'TYCOON BOOT FAIL: ' + window.__errs[0] : 'TYCOON READY';
   }, 1000);
 } else {

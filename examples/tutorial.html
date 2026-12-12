@@ -13,7 +13,10 @@
      choose-a-stance (change — the dropdown RISES above the scrim like it does under
      a modal), a circle cutout (morphing from the previous rect), and a farewell.
      Escape or Skip aborts; the tour is restartable from the page's own button. -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
+<link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -25,7 +28,7 @@ const __consoleError = console.error.bind(console);
 console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a); };
 </script>
 <script type="module">
-import * as THREE from 'three';
+import { initShowcase, heading } from './shared/game-ui.js';
 import {
   Eldritch, EldWindow, TutorialSequencer, Spotlight, Coachmark, ItemGrid,
   ProgressBar, EventLog, RadialMenu, Button, Slider, Select, TextNode, UINode, QuadNode,
@@ -42,129 +45,15 @@ const ASSERT = params.has('assert');
 // gate, not a page fault. Every census now reads the page WITHOUT the invitation.
 const INSTRUMENTED = FROZEN || ASSERT
   || params.has('audit') || params.has('torture') || params.has('resize');
-Eldritch.init(FROZEN || ASSERT
+const engine = await initShowcase(FROZEN || ASSERT
   ? { background: false, vignette: false, timerDriven: true, contextMenu: false }
-  : { contextMenu: false }); // the ground circle rides right-click
-const engine = Eldritch.engine;
-
-// ---- the icon pack (optional download): the RE-SKIN idiom ----
-// `as:` points at icon ids this page ALREADY uses, so the registry re-bakes those NAMES
-// in place: every live quad follows with no page code and no atlas movement.
-// `fallback: 'none'` leaves the procedural art standing when assets/ is absent, which is
-// the shipped default - the pack is an optional download and the page must not need it.
-// Skipped under FROZEN: --screenshot captures at the load event and cannot wait for an
-// async decode, so frozen baselines run on the procedural art by necessity.
-if (!FROZEN) {
-  Eldritch.loadIcons({
-    base: '../assets/icons', fallback: 'none',
-    icons: [
-      { id: 'ico-3649', as: 'book' },
-      { id: 'ico-0210', as: 'shield' },
-      { id: 'ico-0513', as: 'sword' },
-      { id: 'ico-0489', as: 'blindinglight' },
-      { id: 'ico-0707', as: 'arrows' },
-      { id: 'ico-0307', as: 'leafs' },
-      { id: 'ico-0394', as: 'deathkiss' },
-      { id: 'ico-0017', as: 'fireball' },
-      { id: 'ico-0078', as: 'fireball2' },
-    ],
-  });
-}
-
+  : { contextMenu: false },
+  'archive', 0.17, ['leafs', 'deathkiss', 'blindinglight', 'book']);
 window.engine = engine;
+const sceneTitle = heading('The Guiding Hand');
+sceneTitle.setPos(76, 14);
+engine.layers.background.add(sceneTitle);
 const shadow = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
-
-// ---- the lamp room: ONE page-owned canvas, painted on resize ----
-// A tutorial is only as good as the thing it teaches. This page used to teach a bare
-// form - a button, a slider and a select on an empty panel over 85% black - which is
-// STYLE section 1's "label:input grid of form rows" with a spotlight over it. The tour
-// now walks a real warding bench in a real room, and the sealed dark actually has
-// something to seal.
-const room = new UINode({ name: 'lamp-room' });
-const bdCanvas = document.createElement('canvas');
-const bdTex = new THREE.CanvasTexture(bdCanvas);
-bdTex.colorSpace = THREE.SRGBColorSpace;
-bdTex.minFilter = THREE.LinearFilter;
-bdTex.magFilter = THREE.LinearFilter;
-bdTex.generateMipmaps = false;
-const bdQuad = new QuadNode({ texture: bdTex });
-room.add(bdQuad);
-engine.layers.background.add(room);
-room.on('dispose', () => bdTex.dispose());
-const srnd = (n) => { let s = n; return () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff; };
-
-function paintRoom() {
-  const W = Math.max(2, Math.round(engine.width)), H = Math.max(2, Math.round(engine.height));
-  if (bdCanvas.width !== W || bdCanvas.height !== H) { bdCanvas.width = W; bdCanvas.height = H; }
-  const ctx = bdCanvas.getContext('2d');
-  ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = '#0a0d0c';
-  ctx.fillRect(0, 0, W, H);
-
-  // Coursed wall stone, seeded for bit-stability. The first pass jittered each stone's
-  // RGB and it read as a bright olive patchwork - a 90s tiling texture, not a dark
-  // room. The value is now FLAT and near the background; the courses are carried by
-  // mortar shadow and a single lit top edge, which is how stone reads at night.
-  const r = srnd(7717);
-  const CH = 44;
-  ctx.fillStyle = '#121614';
-  ctx.fillRect(0, 0, W, H);
-  for (let row = 0, y = 0; y < H; row++, y += CH) {
-    const off = (row % 2) * 62;
-    for (let x = -62 + off; x < W + 62; x += 124) {
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';               // the mortar joint, in shadow
-      ctx.fillRect(x, y, 124, CH);
-      ctx.fillStyle = `rgba(24,29,26,${0.85 + r() * 0.15})`;
-      ctx.fillRect(x + 3, y + 3, 118, CH - 6);
-      ctx.strokeStyle = 'rgba(70,80,72,0.13)';          // one lit edge per stone
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(x + 3, y + 3.5); ctx.lineTo(x + 121, y + 3.5);
-      ctx.stroke();
-    }
-  }
-  // the shuttered window, with the harbour night behind it
-  const wx = Math.round(W * 0.70), wy = Math.round(H * 0.12), ww = 190, wh = 150;
-  ctx.fillStyle = '#050a0e';
-  ctx.fillRect(wx, wy, ww, wh);
-  ctx.fillStyle = 'rgba(88,200,143,0.05)';
-  ctx.fillRect(wx, wy + wh * 0.62, ww, wh * 0.38);
-  ctx.strokeStyle = 'rgba(69,78,71,0.85)';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(wx, wy, ww, wh);
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(wx + ww / 2, wy); ctx.lineTo(wx + ww / 2, wy + wh);
-  ctx.moveTo(wx, wy + wh / 2); ctx.lineTo(wx + ww, wy + wh / 2);
-  ctx.stroke();
-
-  // the bench top: a band of worn boards across the lower third
-  const bt = Math.round(H * 0.60);
-  ctx.fillStyle = '#1a1512';
-  ctx.fillRect(0, bt, W, H - bt);
-  ctx.fillStyle = 'rgba(0,0,0,0.5)';
-  ctx.fillRect(0, bt, W, 7);
-  ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-  ctx.lineWidth = 1;
-  for (let i = 1; i < 9; i++) {
-    const y = Math.round(bt + (i * (H - bt)) / 9) + 0.5;
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-  }
-  // the lamp: the only warm thing in the room, pooling on the boards
-  const lx = Math.round(W * 0.30), ly = Math.round(H * 0.50);
-  const pool = ctx.createRadialGradient(lx, ly, 12, lx, ly, Math.max(W, H) * 0.42);
-  pool.addColorStop(0, 'rgba(232,216,106,0.13)');
-  pool.addColorStop(0.5, 'rgba(232,216,106,0.045)');
-  pool.addColorStop(1, 'rgba(232,216,106,0)');
-  ctx.fillStyle = pool;
-  ctx.fillRect(0, 0, W, H);
-  bdTex.needsUpdate = true;
-}
-// zero-sized wrapper: a full-screen node beside the HUD siblings overlaps every one
-room.onLayout = function () {
-  bdQuad.setRect(0, 0, engine.width, engine.height);
-  paintRoom();
-};
 
 // ---- the reagents on the bench ----
 Eldritch.registerItem('moss', { name: 'Grave Moss', icon: 'leafs', rarity: 'common', stackMax: 20, desc: 'Damp. It keeps its colour indoors.' });
@@ -252,11 +141,11 @@ dread.on('change', () => wardBar.setValue(dread.value));
 
 // ---- the page's own chrome: a status line + restart, OUTSIDE the tour ----
 const status = new TextNode('The Guiding Hand awaits.', { size: 12, color: COLORS.textMuted, shadow });
-status.setPos(16, 16);
+status.setPos(340, 36);
 engine.layers.background.add(status);
 
 const restart = new Button('Begin the Tour', { onClick: () => startTour() });
-restart.setPos(16, 40);
+restart.setPos(580, 24);
 engine.layers.background.add(restart);
 
 // the log sits beside the bench, clear of the window and the bottom strip

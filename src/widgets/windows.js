@@ -61,7 +61,7 @@ class WindowBase extends UINode {
     // first sanctioned containment allowances (rationed like GEOMETRY's exemptions)
     this.header.auditAllow('containment');
     this.title = new TextNode(opts.title ?? 'Window', {
-      font: FONTS.header, size: 15, color: COLORS.accent, smallCaps: true, letterSpacing: 1,
+      font: FONTS.header, size: 15, color: COLORS.bone, smallCaps: true, letterSpacing: 1,
       shadow: { color: 'rgba(0,0,0,0.9)', dx: 1, dy: 1, blur: 2 },
       maxWidth: 100, ellipsis: true,
     });
@@ -182,7 +182,7 @@ class WindowBase extends UINode {
     }
     this.header.setRect(2, 2, this.w - 4, HEADER_H - 4);
     this.setTitleWidthIfNeeded();
-    this.title.setPos(Math.round((this.w - this.title.w) / 2), 2 + Math.round((HEADER_H - 4 - this.title.h) / 2));
+    this.title.setPos(this.controls ? 18 : Math.round((this.w - this.title.w) / 2), 2 + Math.round((HEADER_H - 4 - this.title.h) / 2));
     // content box = the area the stone border leaves free (the frame's own 9-slice record),
     // top pinned below the header plaque; overlay scrollbars land flush against the border
     // band's inner edge, never on it
@@ -191,9 +191,9 @@ class WindowBase extends UINode {
   }
 
   setTitleWidthIfNeeded() {
-    // keep the centered title clear of the right-justified control block; each window
-    // shape reserves for the strip it actually has (see _titleClearance overrides)
-    const maxW = Math.max(60, Math.min(Math.round(this.w * 0.6), this.w - 2 * this._titleClearance()));
+    // Managed windows align their title to the content. Static plaques and
+    // dialogs center it with equal clearance for the close button.
+    const maxW = Math.max(60, this.w - this._titleClearance() - (this.controls ? 18 : this._titleClearance()));
     if (this.title.style.maxWidth !== maxW) this.setTitleWidth(maxW);
   }
 

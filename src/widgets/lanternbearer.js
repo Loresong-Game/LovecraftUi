@@ -19,7 +19,7 @@ import { UINode } from '../node.js';
 import { QuadNode } from '../primitives.js';
 import { TextNode } from '../text.js';
 import { COLORS, FONTS, METRICS } from '../theme.js';
-import { createCanvasTexture, texScale } from '../texgen.js';
+import { createCanvasTexture, texScale, resolveIcon } from '../texgen.js';
 import { isReducedMotion } from '../animate.js';
 import { commitChange, requireEngine, widgetsEngine, uisound, EldTooltip, setNodeDisabled } from './widgets.js';
 import { SegmentedBar, BigTimer } from './meters.js';
@@ -414,14 +414,10 @@ export class RadialMenu extends UINode {
   // that built the root — icons resolve, labels color, placement runs.
   _buildFurniture(items) {
     const eng = requireEngine();
-    const iconTex = (id) => {
-      const t = eng.textures;
-      return t.has?.(`icon.${id}`) ? t.get(`icon.${id}`) : t.get(id);
-    };
     items.forEach((item) => {
       let iq = null;
       if (item.icon) {
-        iq = new QuadNode({ texture: iconTex(item.icon) });
+        iq = new QuadNode({ texture: resolveIcon(eng.textures, item.icon) });
         iq.setSize(30, 30);
         iq.auditAllow('containment');
         this.add(iq);
@@ -482,8 +478,12 @@ export class RadialMenu extends UINode {
     const n = this._ring.length;
     ctx.clearRect(0, 0, D, D);
     // the ring plate
-    ctx.fillStyle = COLORS.voidBlack;
-    ctx.globalAlpha = 0.82;
+    const plate = ctx.createRadialGradient(c, c, this.rIn, c, c, this.rOut);
+    plate.addColorStop(0, COLORS.abyss0);
+    plate.addColorStop(.56, COLORS.abyss2);
+    plate.addColorStop(1, COLORS.abyss0);
+    ctx.fillStyle = plate;
+    ctx.globalAlpha = .96;
     ctx.beginPath();
     ctx.arc(c, c, this.rOut - 1, 0, Math.PI * 2);
     ctx.arc(c, c, this.rIn + 1, 0, Math.PI * 2, true);
@@ -494,7 +494,7 @@ export class RadialMenu extends UINode {
       const step = (Math.PI * 2) / n;
       const a0 = -Math.PI / 2 + this.index * step - step / 2;
       ctx.fillStyle = COLORS.accent;
-      ctx.globalAlpha = this._ring[this.index]?.disabled ? 0.05 : 0.16;
+      ctx.globalAlpha = this._ring[this.index]?.disabled ? 0.05 : 0.18;
       ctx.beginPath();
       ctx.arc(c, c, this.rOut - 2, a0, a0 + step);
       ctx.arc(c, c, this.rIn + 2, a0 + step, a0, true);
@@ -517,7 +517,7 @@ export class RadialMenu extends UINode {
       ctx.globalAlpha = 1;
     }
     // rims + deterministic rune ticks (the summoning circle)
-    ctx.strokeStyle = COLORS.accent;
+    ctx.strokeStyle = COLORS.brass;
     ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(c, c, this.rOut - 1.5, 0, Math.PI * 2); ctx.stroke();
     ctx.beginPath(); ctx.arc(c, c, this.rIn + 1.5, 0, Math.PI * 2); ctx.stroke();

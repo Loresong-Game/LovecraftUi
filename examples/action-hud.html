@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Action HUD</title>
-<!-- @demo   The Lantern Bearer: a quay at night with a weapon wheel whose hit area IS the ring (corners and the hole fall through), a scripted boss with phases and an enrage clock, a draining stamina ring, a keycap belt, and five landmarks the anchor layer carries in and out of frame.
-     @shows  RadialMenu, BossBar, ArcGauge, CompassStrip, WorldAnchorLayer, OffscreenIndicator, InteractPrompt, InputPrompt, KeyGlyph, ActionBar, EldDragDrop, TitleCard, TextNode, UINode, QuadNode, NineSliceNode
+<!-- @demo   Explore the Lantern Quay with a compass, five projected landmarks, a weapon wheel and a hold prompt. The Harbor Warden’s phase bar and the stamina gauge follow the encounter.
+     @shows  RadialMenu, BossBar, ArcGauge, CompassStrip, WorldAnchorLayer, OffscreenIndicator, InteractPrompt, InputPrompt, KeyGlyph, ActionBar, EldDragDrop, TitleCard, TextNode, UINode, QuadNode, NineSliceNode, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (orbit parked, wheel closed, timer cold) · ?assert=1 — the in-page suite titles its own PASS count · ?torture=1 / ?audit=1 / ?resize=1 — the orbit parks for every census -->
 
 <!-- the proof page. Q (or the Wheel button) toggles the summoning circle:
@@ -24,7 +24,9 @@
      world-hud is absorbed here - its landmarks, its keycap family and its
      hold-to-claim prompt, minus the "Pretend Gamepad" button that faked a device
      switch the engine already reports for real. -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -40,8 +42,11 @@ import * as THREE from 'three';
 import {
   Eldritch, RadialMenu, BossBar, ArcGauge, CompassStrip, WorldAnchorLayer,
   OffscreenIndicator, InteractPrompt, InputPrompt, KeyGlyph, ActionBar, EldDragDrop,
-  TitleCard, TextNode, UINode, QuadNode, NineSliceNode, COLORS, FONTS, hitTest,
+  TitleCard, TextNode, UINode, QuadNode, ImageNode, NineSliceNode, COLORS, FONTS, hitTest,
 } from '../src/lovecraft-ui.js';
+
+import { initGame, loadGameIcons, settleGameArt, heading } from './shared/game-ui.js';
+import { drawPrint, scenePrint } from './shared/illustration.js';
 
 const params = new URLSearchParams(location.search);
 const FROZEN = params.has('freeze');
@@ -49,34 +54,11 @@ const ASSERT = params.has('assert');
 // INSTRUMENTED (the arcade/meters idiom): every census boot reads a RESTING quay.
 const INSTRUMENTED = FROZEN || ASSERT
   || params.has('audit') || params.has('torture') || params.has('resize');
-Eldritch.init(FROZEN || ASSERT
+const engine = await initGame(FROZEN || ASSERT
   ? { background: false, vignette: false, timerDriven: true, contextMenu: false }
   : { contextMenu: false }); // right-click summons the wheel — the canvas owns its menu
-const engine = Eldritch.engine;
 
-// ---- the icon pack (optional download): the RE-SKIN idiom ----
-// `as:` points at icon ids this page ALREADY uses, so the registry re-bakes those NAMES
-// in place: every live quad follows with no page code and no atlas movement.
-// `fallback: 'none'` leaves the procedural art standing when assets/ is absent, which is
-// the shipped default - the pack is an optional download and the page must not need it.
-// Skipped under FROZEN: --screenshot captures at the load event and cannot wait for an
-// async decode, so frozen baselines run on the procedural art by necessity.
-if (!FROZEN) {
-  Eldritch.loadIcons({
-    base: '../assets/icons', fallback: 'none',
-    icons: [
-      { id: 'ico-3649', as: 'book' },
-      { id: 'ico-0210', as: 'shield' },
-      { id: 'ico-0513', as: 'sword' },
-      { id: 'ico-0489', as: 'blindinglight' },
-      { id: 'ico-0707', as: 'arrows' },
-      { id: 'ico-0307', as: 'leafs' },
-      { id: 'ico-0394', as: 'deathkiss' },
-      { id: 'ico-0017', as: 'fireball' },
-      { id: 'ico-0078', as: 'fireball2' },
-    ],
-  });
-}
+loadGameIcons(['arrows', 'blindinglight', 'book', 'deathkiss', 'fireball', 'leafs', 'shield', 'sword']);
 
 window.engine = engine;
 const shadow = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
@@ -109,21 +91,24 @@ function project(x, y, z) {
 // ground and everything the anchor layer carries, which is where the motion reads.
 const scene = new UINode({ name: 'the-quay' });
 const bdCanvas = document.createElement('canvas');
-const bdTex = new THREE.CanvasTexture(bdCanvas);
-bdTex.colorSpace = THREE.SRGBColorSpace;
-bdTex.minFilter = THREE.LinearFilter;
-bdTex.magFilter = THREE.LinearFilter;
-bdTex.generateMipmaps = false;
-const bdQuad = new QuadNode({ texture: bdTex });
+const bdQuad = new ImageNode({ canvas: bdCanvas });
 scene.add(bdQuad);
 engine.layers.background.add(scene);
-scene.on('dispose', () => bdTex.dispose());
 const srnd = (n) => { let s = n; return () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff; };
 
+const print = scenePrint(scene, 'lantern-harbor');
+let paintedPrint;
 function paintQuay() {
   const W = Math.max(2, Math.round(engine.width)), H = Math.max(2, Math.round(engine.height));
+  if (paintedPrint === print.image && bdCanvas.width === W && bdCanvas.height === H) return;
+  paintedPrint = print.image;
   if (bdCanvas.width !== W || bdCanvas.height !== H) { bdCanvas.width = W; bdCanvas.height = H; }
   const ctx = bdCanvas.getContext('2d');
+  if (print.image) {
+    drawPrint(ctx, print.image, W, H);
+    bdQuad.refresh();
+    return;
+  }
   const horizon = Math.round(H * 0.44);
   ctx.clearRect(0, 0, W, H);
 
@@ -209,7 +194,7 @@ function paintQuay() {
   pool.addColorStop(1, 'rgba(232,216,106,0)');
   ctx.fillStyle = pool;
   ctx.fillRect(0, quayTop - 40, W, H - quayTop + 40);
-  bdTex.needsUpdate = true;
+  bdQuad.refresh();
 }
 // `scene` stays ZERO-SIZED: the overlap rule compares a parent's audit-solid children
 // pairwise, and a full-screen wrapper beside `floor` and the anchor layer on the
@@ -283,9 +268,10 @@ function makePlate(name) {
   });
   const w = Math.ceil(label.w) + 20;
   plate.add(bg, label);
-  bg.setRect(0, 0, w, 26);
-  label.setPos(10, 6);
-  plate.setSize(w, 26);
+  const h = Math.ceil(label.h) + 18;
+  bg.setRect(0, 0, w, h);
+  label.setPos(10, 9);
+  plate.setSize(w, h);
   return plate;
 }
 // The retired world-hud's three landmarks join the Warden's two: the anchor layer and
@@ -320,6 +306,10 @@ const place = (node, fn) => {
   node.onLayout = function () { own?.(); fn.call(this); };
 };
 
+const quayTitle = heading('The Lantern Quay');
+quayTitle.setPos(28, 18);
+engine.layers.overlay.add(quayTitle);
+
 // ---- the compass (reused whole) ----
 const compass = new CompassStrip({
   width: 360, heading: 40,
@@ -329,14 +319,14 @@ place(compass, function () { this.setPos(Math.round((engine.width - this.w) / 2)
 engine.layers.overlay.add(compass);
 
 // ---- the boss ----
-const boss = new BossBar({ name: 'The Harbor-Warden', phases: 3, width: 380 });
+const boss = new BossBar({ name: 'The Harbor-Warden', phases: 3, width: 440 });
 place(boss, function () { this.setPos(Math.round((engine.width - this.w) / 2), 58); });
 engine.layers.overlay.add(boss);
 let enraged = false;
 boss.on('enrage', () => { enraged = true; });
 // the scripted fight: a deterministic clock on the engine ticker (parked under
 // FROZEN/ASSERT — the suite steps phases by hand)
-if (!FROZEN && !ASSERT) {
+if (!INSTRUMENTED) {
   let fightT = 0;
   engine.ticker.add((dt) => {
     fightT += dt;
@@ -354,12 +344,12 @@ const stamina = new ArcGauge({
     { pct: 0.6, color: COLORS.accent },
   ],
 });
-place(stamina, function () { this.setPos(engine.width - 120, engine.height - 130); });
+place(stamina, function () { this.setPos(Math.round(engine.width / 2) + 170, engine.height - this.h - 44); });
 engine.layers.overlay.add(stamina);
 let sprinting = false;
 let stam = 100;
 Eldritch.onKey('Shift', { down: () => { sprinting = true; }, up: () => { sprinting = false; } });
-if (!FROZEN && !ASSERT) {
+if (!INSTRUMENTED) {
   engine.ticker.add((dt) => {
     stam = Math.min(100, Math.max(0, stam + (sprinting ? -34 : 16) * dt));
     stamina.setValue(stam, { silent: true, animate: false }); // drain snaps; regen reads smooth enough per-frame
@@ -378,7 +368,7 @@ const wheel = new RadialMenu({
  { id: 'lit', label: 'Lit' },
  { id: 'dark', label: 'Dark' },
  ] },
- { id: 'blade', icon: 'arrows', label: 'Blade' },
+ { id: 'blade', icon: 'sword', label: 'Blade' },
  { id: 'ward', icon: 'shield', label: 'Ward' },
  { id: 'grimoire', icon: 'book', label: 'Grimoire' },
  // locked BY PLAY: the reason speaks on hover, and the Warden's stagger unseals it
@@ -387,9 +377,9 @@ const wheel = new RadialMenu({
  { id: 'kiss', icon: 'deathkiss', label: 'Last Kiss' },
  ],
 });
-const wielded = new TextNode('Wielding: the road', { size: 13, color: COLORS.text, shadow });
+const wielded = new TextNode('Select a weapon', { size: 13, color: COLORS.text, shadow });
 // centred just under the belt, where a player looks for what is in their hands
-place(wielded, function () { this.setPos(Math.round((engine.width - this.w) / 2), engine.height - 42); });
+place(wielded, function () { this.setPos(Math.round((engine.width - this.w) / 2), engine.height - 36); });
 engine.layers.overlay.add(wielded);
 // a nested pick names its whole path ('lantern (lit)'); a root pick reads as before
 wheel.on('select', ({ id, path }) => wielded.setText(
@@ -443,7 +433,7 @@ BELT.forEach((b, i) => {
   beltSlots[i].setKeybind(b.key);
 });
 place(belt, function () {
-  this.setPos(Math.round((engine.width - this.w) / 2), engine.height - 44 - this.h);
+  this.setPos(Math.round((engine.width - this.w) / 2), engine.height - 52 - this.h);
 });
 engine.layers.overlay.add(belt);
 // radial-chain demonstration: the belt is a provider — a right-click on a
@@ -468,15 +458,15 @@ belt.radialItems = (e) => {
 // plug a pad in and the row answers.
 const legend = new UINode({ name: 'legend' });
 const legendRows = [
-  new InputPrompt({ key: 'Q', pad: 'Y' }, 'The summoning circle'),
-  new InputPrompt({ key: 'E', pad: 'A' }, 'Raise the lantern (hold)'),
+  new InputPrompt({ key: 'Q', pad: 'Y' }, 'Weapon wheel'),
+  new InputPrompt({ key: 'E', pad: 'A' }, 'Hold to raise lantern'),
   new InputPrompt({ key: 'Shift', pad: 'LB' }, 'Sprint'),
 ];
 legendRows.forEach((row, i) => { row.setPos(0, i * 24); legend.add(row); });
 legend.setSize(240, legendRows.length * 24);
 const mouseHint = new UINode({ name: 'mouse-hint' });
 const rmbGlyph = new KeyGlyph({ mouse: 3 }, { size: 20 });
-const rmbText = new TextNode('Circle at the cursor', { size: 12, color: COLORS.textMuted, shadow });
+const rmbText = new TextNode('Open wheel here', { size: 13, color: COLORS.text, shadow });
 rmbGlyph.setPos(0, 0);
 rmbText.setPos(28, 3);
 mouseHint.add(rmbGlyph, rmbText);
@@ -489,7 +479,8 @@ engine.layers.overlay.add(legend);
 
 // ---- READY / ASSERT ----
 if (!ASSERT) {
-  setTimeout(() => {
+  setTimeout(async () => {
+    if (FROZEN) await settleGameArt(engine);
     document.title = window.__errs.length ? 'ACTIONHUD BOOT FAIL: ' + window.__errs[0] : 'ACTIONHUD READY';
   }, 1000);
 } else {

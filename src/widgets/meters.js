@@ -86,7 +86,8 @@ export class SegmentedBar extends UINode {
       const fill = clamp(filled - i, 0, 1); // this cell's own fraction
       const x = 6 + Math.round(i * (cellW + gap));
       cell.visible = fill > 0.02;
-      if (cell.visible) cell.setRect(x, 6, Math.max(1, Math.round(cellW * fill)), this.h - 12);
+      const inset = Math.min(5, Math.floor(this.h / 4));
+      if (cell.visible) cell.setRect(x, inset, Math.max(1, Math.round(cellW * fill)), Math.max(1, this.h - inset * 2));
     }
   }
 }
@@ -142,11 +143,29 @@ export class ArcGauge extends UINode {
     const { ctx, texture } = this._art;
     const D = this.radius * 2;
     const cx = this.radius, cy = this.radius;
-    const r = this.radius - this.thickness / 2 - 1;
+    const r = Math.max(1, this.radius - this.thickness / 2 - 1);
     ctx.clearRect(0, 0, D, D);
     ctx.lineCap = 'round';
+    const face = ctx.createRadialGradient(cx, cy, 0, cx, cy, cx);
+    face.addColorStop(0, COLORS.stoneDark);
+    face.addColorStop(1, COLORS.voidBlack);
+    ctx.fillStyle = face;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.strokeStyle = COLORS.brass;
+    ctx.lineWidth = 1;
+    const rail = Math.max(1, this.radius - this.thickness - 3);
+    for (let i = 0; i <= 24; i++) {
+      const a = ARC_START + ARC_SWEEP * i / 24;
+      const inner = rail - (i % 4 ? 2 : 4);
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+      ctx.lineTo(cx + Math.cos(a) * rail, cy + Math.sin(a) * rail);
+      ctx.stroke();
+    }
     // the track ring
-    ctx.strokeStyle = COLORS.stoneDark;
+    ctx.strokeStyle = COLORS.border;
     ctx.lineWidth = this.thickness;
     ctx.beginPath();
     ctx.arc(cx, cy, r, ARC_START, ARC_START + ARC_SWEEP);

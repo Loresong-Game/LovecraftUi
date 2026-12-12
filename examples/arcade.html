@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Arcade</title>
-<!-- @demo   A real match-three: swaps that only commit when they match, matches that slide and lock before they clear, cascades that multiply, seeded refills, a hint that proves its move — against a moves budget and a running clock, ending in the counting-number tally with its rank seal.
+<!-- @demo   Play Tide Stones on a six-by-six shell board. Legal swaps start cascades, hints spend a charge, and the moves and tide clock determine the final rank.
      @shows  ScoreTally, LevelSelectGrid, StarRating, BigTimer, attachBadge, FloatText, RadialMenu, Button, TextNode, UINode, QuadNode, NineSliceNode
-     @params ?freeze=1 — bit-stable snapshot boot (board parked, tally hidden) · ?assert=1 — the in-page suite titles its own PASS count -->
+     @params ?freeze=1 — bit-stable snapshot boot (board parked, tally hidden) · ?pose=win with ?freeze=1 — completed score tally · ?assert=1 — the in-page suite titles its own PASS count -->
 
 <!-- the proof page, rebuilt as a playable loop: click two ADJACENT
      tide-stones to swap — a swap that makes no run of three BOUNCES back and
@@ -17,7 +17,9 @@
      kept, tide bonus — and the reveal re-appends the tally so it paints OVER
      the level rail (the reveal-without-raise class died here). Every color and
      refill draws from one seeded bag: frozen shots and the suite are bit-stable. -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -36,6 +38,9 @@ import {
   COLORS, FONTS, hitTest,
 } from '../src/lovecraft-ui.js';
 
+import { initGame, settleGameArt, caption, heading, panelButton } from './shared/game-ui.js';
+import { deskScene, loadPlate } from './shared/illustration.js';
+
 const params = new URLSearchParams(location.search);
 const FROZEN = params.has('freeze');
 const ASSERT = params.has('assert');
@@ -43,36 +48,13 @@ const ASSERT = params.has('assert');
 // juice at the source, not behind a dead window
 const INSTRUMENTED = FROZEN || ASSERT
   || params.has('audit') || params.has('torture') || params.has('resize');
-Eldritch.init(FROZEN || ASSERT
+const engine = await initGame(FROZEN || ASSERT
   ? { background: false, vignette: false, timerDriven: true, contextMenu: false }
   : { contextMenu: false }); // the ground circle rides right-click
-const engine = Eldritch.engine;
 
-// ---- the icon pack (optional download): the RE-SKIN idiom ----
-// `as:` points at icon ids this page ALREADY uses, so the registry re-bakes those NAMES
-// in place: every live quad follows with no page code and no atlas movement.
-// `fallback: 'none'` leaves the procedural art standing when assets/ is absent, which is
-// the shipped default - the pack is an optional download and the page must not need it.
-// Skipped under FROZEN: --screenshot captures at the load event and cannot wait for an
-// async decode, so frozen baselines run on the procedural art by necessity.
-if (!FROZEN) {
-  Eldritch.loadIcons({
-    base: '../assets/icons', fallback: 'none',
-    icons: [
-      { id: 'ico-3649', as: 'book' },
-      { id: 'ico-0210', as: 'shield' },
-      { id: 'ico-0513', as: 'sword' },
-      { id: 'ico-0489', as: 'blindinglight' },
-      { id: 'ico-0707', as: 'arrows' },
-      { id: 'ico-0307', as: 'leafs' },
-      { id: 'ico-0394', as: 'deathkiss' },
-      { id: 'ico-0017', as: 'fireball' },
-      { id: 'ico-0078', as: 'fireball2' },
-    ],
-  });
-}
 
 window.engine = engine;
+deskScene(engine, 'tidal-shrine', .24);
 const shadow = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
 
 // Page placement must CHAIN a widget's own onLayout, never clobber it.
@@ -93,25 +75,21 @@ function seededRng(seed) {
 // `cells[r][c]` (a color index). Swaps, clears, gravity, and refills recolor the
 // pool — combat never allocates. Motion is render-only fx (offsets/scale/opacity),
 // so the model commits synchronously and the suite reads final state directly.
-const GEMS = [COLORS.accent, COLORS.quest, COLORS.negative, COLORS.bone];
-const SIZE = 6, CELL = 52;
+const shells = await loadPlate('shells');
+const GEMS = shells ? Array(4).fill(COLORS.textWhite) : [COLORS.accent, COLORS.quest, COLORS.negative, COLORS.bone];
+const SIZE = 6, CELL = 68;
 const board = new UINode({ name: 'tide-board', interactive: true });
 const boardBg = new NineSliceNode(engine.textures.frame('panel.dark'));
 board.add(boardBg);
 boardBg.setRect(0, 0, SIZE * CELL + 20, SIZE * CELL + 20);
 board.setSize(SIZE * CELL + 20, SIZE * CELL + 20);
 
-// ---- the tide-stones: four carved SHAPES, not four flat fills ----
-// STYLE section 1 puts "a flat colored rectangle" first on the replace-this list, and
-// a match-three board built out of them was the worst instance of it in the showcase.
-// Each kind is ONE page-owned raster drawn in WHITE, so MeshBasicMaterial's map x
-// color gives it its tint from a single upload (zero atlas entries, the ArcGauge
-// own-raster precedent). The SHAPE carries the read, so the board is playable without
-// relying on hue alone.
+// The four pooled sprites retain distinct silhouettes without color. When
+// the print is unavailable, tint the procedural versions with the live theme.
 const STONE_PX = CELL - 8;
 function tideStoneTexture(kind) {
   const cv = document.createElement('canvas');
-  const s = Math.max(1, Math.round(window.devicePixelRatio || 1));
+  const s = Math.max(2, window.devicePixelRatio * engine.uiScale);
   cv.width = STONE_PX * s; cv.height = STONE_PX * s;
   const g = cv.getContext('2d');
   g.scale(s, s);
@@ -121,7 +99,13 @@ function tideStoneTexture(kind) {
   g.strokeStyle = '#ffffff';
   g.lineJoin = 'round';
   g.lineCap = 'round';
-  if (kind === 0) {                       // a pearl, lit from the north-west
+  if (shells) {
+    const cell = shells.width / 2;
+    const cut = Math.floor(shells.height * .48);
+    const y = kind < 2 ? 0 : cut;
+    const side = kind === 0 ? 40 : 46;
+    g.drawImage(shells, (kind % 2) * cell, y, cell, cut, -side / 2, -side / 2, side, side);
+  } else if (kind === 0) {                       // a pearl, lit from the north-west
     g.beginPath(); g.arc(0, 0, M * 0.62, 0, Math.PI * 2); g.fill();
     g.fillStyle = 'rgba(0,0,0,0.38)';
     g.beginPath(); g.arc(M * 0.16, M * 0.18, M * 0.5, 0, Math.PI * 2); g.fill();
@@ -180,7 +164,7 @@ wellsTex.minFilter = THREE.LinearFilter;
 wellsTex.magFilter = THREE.LinearFilter;
 wellsTex.generateMipmaps = false;
 (function paintWells() {
-  const px = Math.max(1, Math.round(window.devicePixelRatio || 1));
+  const px = Math.max(2, window.devicePixelRatio * engine.uiScale);
   const side = SIZE * CELL;
   wellsCanvas.width = side * px; wellsCanvas.height = side * px;
   const g = wellsCanvas.getContext('2d');
@@ -523,7 +507,15 @@ for (let r = 0; r < SIZE; r++) {
 }
 cells = freshGrid();
 paintBoard();
-place(board, function () { this.setPos(Math.round((engine.width - this.w) / 2) - 60, 120); });
+const shrineTitle = heading('Tide Stones');
+const rules = caption('Swap adjacent stones to match three');
+shrineTitle.setPos(28, 18);
+rules.setPos(28, 22 + shrineTitle.h + 8);
+engine.layers.overlay.add(shrineTitle, rules);
+place(board, function () {
+  const lane = rail.visible ? engine.width - rail.w - 36 : engine.width;
+  this.setPos(Math.round((lane - this.w) / 2), Math.round((engine.height - this.h) / 2) + 12);
+});
 engine.layers.overlay.add(board);
 
 // pooled point floaters — one pool, spawned at cleared-run centroids
@@ -535,22 +527,22 @@ engine.layers.overlay.add(floats);
 const movesText = new TextNode(`Moves: ${moves}`, {
   font: FONTS.header, size: 14, smallCaps: true, letterSpacing: 1, color: COLORS.bone, shadow,
 });
-place(movesText, function () { this.setPos(board.x, 88); });
+place(movesText, function () { this.setPos(board.x, board.y - 30); });
 engine.layers.overlay.add(movesText);
 const scoreText = new TextNode('Score: 0', {
   font: FONTS.header, size: 14, smallCaps: true, letterSpacing: 1, color: COLORS.accent, shadow,
 });
-place(scoreText, function () { this.setPos(board.x, 66); });
+place(scoreText, function () { this.setPos(board.x, board.y - 58); });
 engine.layers.overlay.add(scoreText);
 const clock = new BigTimer({ seconds: 90, size: 22, running: !INSTRUMENTED });
 clock.on('timeout', () => winNow()); // the tide's own ending
-place(clock, function () { this.setPos(board.x + board.w - this.w, 78); });
+place(clock, function () { this.setPos(board.x + board.w - this.w, board.y - this.h - 12); });
 engine.layers.overlay.add(clock);
 // the star law: finish with >=8 moves left = 3, >=4 = 2, any win = 1
 function starsFor(movesLeft) { return movesLeft >= 8 ? 3 : movesLeft >= 4 ? 2 : 1; }
 const earned = new StarRating({ value: 0, max: 3 });
 earned.setDisabled(true); // a DISPLAY of the award, not an input
-place(earned, function () { this.setPos(board.x + Math.round((board.w - this.w) / 2), 84); });
+place(earned, function () { this.setPos(board.x + Math.round((board.w - this.w) / 2), board.y - this.h - 10); });
 engine.layers.overlay.add(earned);
 
 // ---- the hint economy (Badge + a satchel that runs dry) ----
@@ -619,7 +611,7 @@ engine.layers.overlay.add(finishBtn);
 // every pool stands open at the shrine (locked-plate rest states live on
 // meta-screens.html — a locked plate at REST here would flag the states walker)
 const LEVELS = Array.from({ length: 8 }, (_, i) => ({
-  id: i + 1, label: 'IVXLCDM'[i % 7] + (i + 1),
+  id: i + 1, label: String(i + 1),
   state: i < 3 ? 'done' : 'open',
   stars: i < 3 ? (i % 3) + 1 : 0,
 }));
@@ -648,6 +640,7 @@ grid.on('select', (e) => {
   tally.dismiss(); // panel AND veil down — the fresh pool is playable at once
   clock.setValue(90);
   if (!INSTRUMENTED) clock.start();
+  levelsButton.setChecked(false, { silent: false });
   levelLine.setText(`Level ${e?.id ?? '?'} started — 12 moves, 90 seconds.`);
 });
 const levelLine = new TextNode('Pick a level — each one deals a different board. Stars show your best.', {
@@ -661,18 +654,24 @@ levelLine.setPos(14, 258);
 rail.setSize(460, 296);
 place(rail, function () { this.setPos(engine.width - this.w - 28, 100); });
 engine.layers.overlay.add(rail);
+const levelsButton = panelButton('Levels', rail);
+place(levelsButton, function () { this.setPos(engine.width - this.w - 28, 22); });
+engine.layers.overlay.add(levelsButton);
+Object.assign(window.__arcade, { levelsButton, grid, hintBtn, finishBtn });
 
 // ?pose=win (with ?freeze=1): boots straight into the landed victory panel —
 // the ending is a reviewable artifact, not a moment only a live win can see
 if (FROZEN && params.get('pose') === 'win') {
-  Eldritch.reducedMotion = true; // the pose lands instantly and exactly
+  const previousMotion = Eldritch.reducedMotion;
+  Eldritch.reducedMotion = true;
   winNow();
-  Eldritch.reducedMotion = false;
+  Eldritch.reducedMotion = previousMotion;
 }
 
 // ---- READY / ASSERT ----
 if (!ASSERT) {
-  setTimeout(() => {
+  setTimeout(async () => {
+    if (FROZEN) await settleGameArt(engine);
     document.title = window.__errs.length ? 'ARCADE BOOT FAIL: ' + window.__errs[0] : 'ARCADE READY';
   }, 1000);
 } else {
@@ -736,6 +735,7 @@ if (!ASSERT) {
     const dones = [];
     tally.on('tallydone', (e) => dones.push(e.total));
     const secondsAtWin = Math.round(clock.value);
+    levelsButton.setChecked(true, { silent: false });
     winNow();
     const expectTotal = score + moves * 15 + secondsAtWin * 5;
     ok('finish: the tally derives from play (score + moves kept + tide bonus)',

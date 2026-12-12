@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Shooter HUD</title>
-<!-- @demo   The Iron Sights over a LIVING firefight: the mouse pans your aim across a harbor night of drifting horrors, the compass tape slides with your yaw, shots raycast from the fixed reticle — markers stamp ON the enemy, kills feed the board and the score — return fire lights the true bearing, ward regens after quiet, and holding the Drowned Chapel charges the point.
-     @shows  Reticle, HitMarker, AmmoCounter, DamageIndicator, Killfeed, CompassStrip, SegmentedBar, WorldAnchorLayer, TitleCard, InputPrompt, RadialMenu, TextNode, UINode, QuadNode, NineSliceNode
+<!-- @demo   Stand watch over the Drowned Chapel. Four engraved creatures follow their projected bearings, while the reticle, magazine, incoming-fire bearings and capture meter track the fight.
+     @shows  Reticle, HitMarker, AmmoCounter, DamageIndicator, Killfeed, CompassStrip, SegmentedBar, WorldAnchorLayer, TitleCard, InputPrompt, RadialMenu, TextNode, UINode, QuadNode, NineSliceNode, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (spread parked, ring dark, feed pinned) · ?assert=1 — the in-page suite titles its own PASS count -->
 
 <!-- the proof page, rebuilt around a real world model. The reticle
@@ -21,7 +21,9 @@
      held, the wave resets harder. Four idle seconds hand the watch to an
      autopilot that aims and fires by itself — input takes it back. Census boots
      (?audit/?torture/?resize) and frozen shots park the whole sim at the source. -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -36,9 +38,11 @@ console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a
 import {
   Eldritch, Reticle, HitMarker, AmmoCounter, DamageIndicator, Killfeed,
   CompassStrip, SegmentedBar, WorldAnchorLayer, TitleCard, InputPrompt, RadialMenu, TextNode,
-  UINode, QuadNode, NineSliceNode, COLORS, FONTS, hitTest,
+  UINode, QuadNode, ImageNode, NineSliceNode, COLORS, FONTS, hitTest,
 } from '../src/lovecraft-ui.js';
-import * as THREE from 'three';
+
+import { initGame, loadGameIcons, settleGameArt, heading } from './shared/game-ui.js';
+import { creaturePortrait, drawPrint, scenePrint } from './shared/illustration.js';
 
 const params = new URLSearchParams(location.search);
 const FROZEN = params.has('freeze');
@@ -50,34 +54,11 @@ const INSTRUMENTED = FROZEN || ASSERT
 // L12: the ?uiscale= hook — the couch-distance baseline set shoots through it
 const UISCALE = Number(params.get('uiscale'));
 const SCALE_OPT = Number.isFinite(UISCALE) && UISCALE > 0 ? { uiScale: UISCALE } : {};
-Eldritch.init(FROZEN || ASSERT
+const engine = await initGame(FROZEN || ASSERT
   ? { ...SCALE_OPT, background: false, vignette: false, timerDriven: true, contextMenu: false }
   : { ...SCALE_OPT, contextMenu: false }); // right-click opens the sight wheel — the canvas owns its menu
-const engine = Eldritch.engine;
 
-// ---- the icon pack (optional download): the RE-SKIN idiom ----
-// `as:` points at icon ids this page ALREADY uses, so the registry re-bakes those NAMES
-// in place: every live quad follows with no page code and no atlas movement.
-// `fallback: 'none'` leaves the procedural art standing when assets/ is absent, which is
-// the shipped default - the pack is an optional download and the page must not need it.
-// Skipped under FROZEN: --screenshot captures at the load event and cannot wait for an
-// async decode, so frozen baselines run on the procedural art by necessity.
-if (!FROZEN) {
-  Eldritch.loadIcons({
-    base: '../assets/icons', fallback: 'none',
-    icons: [
-      { id: 'ico-3649', as: 'book' },
-      { id: 'ico-0210', as: 'shield' },
-      { id: 'ico-0513', as: 'sword' },
-      { id: 'ico-0489', as: 'blindinglight' },
-      { id: 'ico-0707', as: 'arrows' },
-      { id: 'ico-0307', as: 'leafs' },
-      { id: 'ico-0394', as: 'deathkiss' },
-      { id: 'ico-0017', as: 'fireball' },
-      { id: 'ico-0078', as: 'fireball2' },
-    ],
-  });
-}
+loadGameIcons(['arrows', 'book', 'deathkiss', 'fireball']);
 
 window.engine = engine;
 const shadow = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
@@ -111,14 +92,21 @@ function project(bearing, _y, dist) {
 // ---- the backdrop: ONE page-owned canvas (was 80 dot quads) — the harbor night ----
 const backdrop = new UINode({ name: 'harbor-night' });
 const bdCanvas = document.createElement('canvas');
-const bdTex = new THREE.CanvasTexture(bdCanvas);
-bdTex.colorSpace = THREE.SRGBColorSpace;
-const bdQuad = new QuadNode({ texture: bdTex });
+const bdQuad = new ImageNode({ canvas: bdCanvas });
 backdrop.add(bdQuad);
+const print = scenePrint(backdrop, 'drowned-chapel');
+let paintedPrint;
 function paintBackdrop() {
   const W = Math.max(2, engine.width), H = Math.max(2, engine.height);
+  if (paintedPrint === print.image && bdCanvas.width === W && bdCanvas.height === H) return;
+  paintedPrint = print.image;
   if (bdCanvas.width !== W || bdCanvas.height !== H) { bdCanvas.width = W; bdCanvas.height = H; }
   const ctx = bdCanvas.getContext('2d');
+  if (print.image) {
+    drawPrint(ctx, print.image, W, H, { zoom: 1.09, dim: .12 });
+    bdQuad.refresh();
+    return;
+  }
   ctx.clearRect(0, 0, W, H);
   const horizon = Math.round(H * 0.42);
   // this was a flat moon disc, two rules and five rows of dots. Brought to the
@@ -172,14 +160,13 @@ function paintBackdrop() {
     for (let x = 0; x <= W; x += 44) ctx.lineTo(x, y + Math.sin((x + i * 70) * 0.012) * 2.5);
     ctx.stroke();
   }
-  bdTex.needsUpdate = true;
+  bdQuad.refresh();
 }
 place(backdrop, function () {
   this.setRect(0, 0, engine.width, engine.height);
   bdQuad.setRect(0, 0, engine.width, engine.height);
   paintBackdrop();
 });
-backdrop.on('dispose', () => bdTex.dispose());
 engine.layers.background.add(backdrop);
 
 // ---- the range: the world receives fire (clicks that miss chrome land here) ----
@@ -228,13 +215,16 @@ function makeEnemy(seed, i) {
   });
   const bar = new SegmentedBar({ segments: 4, value: 4, max: 4, width: 108, height: 14 });
   const w = Math.max(Math.ceil(label.w) + 24, 132);
-  plate.add(bg, label, bar);
+  const portrait = creaturePortrait([1, 0, 2, 3][i], engine.textures.get('portrait.target'));
+  const height = Math.round(45000 / seed.dist);
+  portrait.setRect(Math.round((w - height) / 2), 48, height, height);
+  plate.add(portrait, bg, label, bar);
   bg.setRect(0, 0, w, 48);
   label.setPos(12, 6);
   bar.setPos(12, 26);
-  plate.setSize(w, 48);
+  plate.setSize(w, height + 48);
   const spot = { x: seed.bearing, y: 0, z: seed.dist };
-  anchors.anchor(plate, spot, { dy: -24 });
+  anchors.anchor(plate, spot, { dy: -18 });
   return {
     ...seed, i, plate, bar, spot,
     hp: 4, hpMax: 4, alive: true, respawnT: 0,
@@ -242,6 +232,18 @@ function makeEnemy(seed, i) {
 }
 sim.enemies = ENEMY_SEED.map(makeEnemy);
 const livingE = () => sim.enemies.filter((e) => e.alive);
+
+// Distant scenery moves more slowly than a creature projected into the sights.
+const bdTex = bdQuad.texture;
+bdTex.repeat.x = .90;
+backdrop.setFrameHook(() => {
+  const angle = (sim.yaw - 320) * Math.PI / 180;
+  const offset = .05 + .05 * Math.sin(angle);
+  if (Math.abs(bdTex.offset.x - offset) > .0001) {
+    bdTex.offset.x = offset;
+    engine.requestRender();
+  }
+});
 
 // ---- the compass: the tape IS the yaw (reuse, finally moving) ----
 const compass = new CompassStrip({
@@ -275,6 +277,12 @@ engine.layers.overlay.add(ammo);
 
 // ---- the feed ----
 const feed = new Killfeed({ maxRows: 6, ttl: FROZEN ? 9999 : 7 });
+// Give each live line an ink backing. It fades and returns to the pool with the row.
+for (const row of feed.children) {
+  const ink = new QuadNode({ color: COLORS.voidBlack, opacity: .80 });
+  ink.setSize(row.w, row.h);
+  row.add(ink, row.bg, row.text);
+}
 place(feed, function () { this.setPos(engine.width - this.w - 24, 56); });
 engine.layers.overlay.add(feed);
 // the frozen shot pins three rows (a huge TTL keeps them bit-stable); the live
@@ -284,10 +292,13 @@ feed.push({ killer: 'You', weapon: 'fireball', victim: 'Deep Hybrid', self: true
 feed.push({ killer: 'Choir-Unbound', weapon: 'deathkiss', victim: 'Lampless One' });
 
 // ---- the score ----
+const watchTitle = heading('Harbor Watch');
+watchTitle.setPos(28, 18);
+engine.layers.overlay.add(watchTitle);
 const scoreText = new TextNode('Score: 0', {
   font: FONTS.header, size: 14, smallCaps: true, letterSpacing: 1, color: COLORS.accent, shadow,
 });
-place(scoreText, function () { this.setPos(36, 18); });
+place(scoreText, function () { this.setPos(30, 70); });
 engine.layers.overlay.add(scoreText);
 function addScore(n) {
   sim.score = Math.max(0, sim.score + n);
@@ -296,7 +307,7 @@ function addScore(n) {
 
 // the watch hint: how to take true mouse-look (hidden while locked; never on
 // instrumented boots — the census and the frozen shot see the clean hud)
-const lockHint = new TextNode('click to take the watch — Esc releases', {
+const lockHint = new TextNode('Click to aim  ·  Esc releases mouse', {
   size: 11, color: COLORS.textMuted, shadow,
 });
 lockHint.visible = !INSTRUMENTED;
@@ -327,7 +338,7 @@ engine.layers.overlay.add(vitals);
 // ---- the capture point ----
 const point = new UINode({ name: 'capture' });
 const pointFrame = new NineSliceNode(engine.textures.frame('tooltip.frame'));
-const pointLabel = new TextNode('The Drowned Chapel', {
+const pointLabel = new TextNode('Hold the Drowned Chapel', {
   font: FONTS.header, size: 12, smallCaps: true, letterSpacing: 1, color: COLORS.bone, shadow,
 });
 const pointBar = new SegmentedBar({ segments: 10, value: 6, max: 10, width: 200, height: 14 });
@@ -572,9 +583,9 @@ Eldritch.onKey('v', { down: () => { sim.idleT = 0; cycleSight(); } });
 // ---- the watch's own bindings, shown as a legend ----
 const legend = new UINode({ name: 'bindings' });
 const legendRows = [
-  new InputPrompt({ mouse: 1, pad: 'RT' }, 'Fire — the first press takes the watch'),
+  new InputPrompt({ mouse: 1, pad: 'RT' }, 'Fire'),
   new InputPrompt({ key: 'R', pad: 'X' }, 'Reload'),
-  new InputPrompt({ key: 'V', pad: 'Y' }, 'Cycle the sight'),
+  new InputPrompt({ key: 'V', pad: 'Y' }, 'Change sight'),
 ];
 legendRows.forEach((row, i) => { row.setPos(0, i * 24); legend.add(row); });
 legend.setSize(280, legendRows.length * 24);
@@ -641,7 +652,8 @@ window.__shooter = { sim, aimAt, fireOnce, enemyShot, simStep, relOf, project,
 
 // ---- READY / ASSERT ----
 if (!ASSERT) {
-  setTimeout(() => {
+  setTimeout(async () => {
+    if (FROZEN) await settleGameArt(engine);
     document.title = window.__errs.length ? 'SHOOTERHUD BOOT FAIL: ' + window.__errs[0] : 'SHOOTERHUD READY';
   }, 1000);
 } else {

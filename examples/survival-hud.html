@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Survival HUD</title>
-<!-- @demo   The Long Winter: a camp on a snowfield where the day actually turns — drag to swing the treeline, warmth drains faster after dark, and the chest, the campfire and the recipe browser all read one larder.
-     @shows  RecipeBrowser, ProcessPanel, CompassStrip, DayDial, ItemGrid, ResourceBar, RadialMenu, EldWindow, EldNotify, EldToast, Button, VBox, HBox, TextNode, UINode, QuadNode
+<!-- @demo   Survive the Long Winter at a snowbound camp. The treeline follows the compass, dusk drains warmth, and the satchel, chest, recipes and campfire share supplies.
+     @shows  RecipeBrowser, ProcessPanel, CompassStrip, DayDial, ItemGrid, ResourceBar, RadialMenu, EldWindow, EldNotify, EldToast, Button, VBox, HBox, TextNode, UINode, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, campfire cold, the day held at 0.35) · ?assert=1 — the in-page suite titles its own PASS count · ?torture=1 / ?audit=1 / ?resize=1 — the camp clock parks for every census -->
 
 <!-- the proof page (the design requirement's proof at page level: the body meters ride
@@ -17,7 +17,9 @@
      the 359→0 wrap. Body meters warn by STATIC tier, never a pulse. The campfire
      ticker boots cold under FROZEN/ASSERT (the ambient-ticker rule); the suite
      clocks one cook by hand. -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -29,12 +31,15 @@ const __consoleError = console.error.bind(console);
 console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a); };
 </script>
 <script type="module">
-import * as THREE from 'three';
 import {
   Eldritch, RecipeBrowser, ProcessPanel, CompassStrip, DayDial, ItemGrid, ResourceBar,
-  RadialMenu, EldWindow, EldNotify, EldToast, Button, VBox, HBox, TextNode, UINode, QuadNode,
+  RadialMenu, EldWindow, EldNotify, EldToast, Button, VBox, HBox, TextNode, UINode, ImageNode,
   runAudit, COLORS, FONTS,
 } from '../src/lovecraft-ui.js';
+
+import { initGame, settleGameArt, caption, heading as sceneHeading, panelButton } from './shared/game-ui.js';
+import { registerCampIcons } from './shared/camp-icons.js';
+import { drawPrint, scenePrint } from './shared/illustration.js';
 
 const params = new URLSearchParams(location.search);
 const FROZEN = params.has('freeze');
@@ -42,34 +47,10 @@ const ASSERT = params.has('assert');
 // INSTRUMENTED (the arcade/meters idiom): the camp's clock parks for every census.
 const INSTRUMENTED = FROZEN || ASSERT
   || params.has('audit') || params.has('torture') || params.has('resize');
-Eldritch.init(FROZEN || ASSERT
+const engine = await initGame({ strings: { processInput: 'Food', processOutput: 'Cooked' }, ...(FROZEN || ASSERT
   ? { background: false, vignette: false, timerDriven: true, contextMenu: false }
-  : { contextMenu: false }); // the ground circle rides right-click
-const engine = Eldritch.engine;
+  : { contextMenu: false }) }); // the ground circle rides right-click
 
-// ---- the icon pack (optional download): the RE-SKIN idiom ----
-// `as:` points at icon ids this page ALREADY uses, so the registry re-bakes those NAMES
-// in place: every live quad follows with no page code and no atlas movement.
-// `fallback: 'none'` leaves the procedural art standing when assets/ is absent, which is
-// the shipped default - the pack is an optional download and the page must not need it.
-// Skipped under FROZEN: --screenshot captures at the load event and cannot wait for an
-// async decode, so frozen baselines run on the procedural art by necessity.
-if (!FROZEN) {
-  Eldritch.loadIcons({
-    base: '../assets/icons', fallback: 'none',
-    icons: [
-      { id: 'ico-3649', as: 'book' },
-      { id: 'ico-0210', as: 'shield' },
-      { id: 'ico-0513', as: 'sword' },
-      { id: 'ico-0489', as: 'blindinglight' },
-      { id: 'ico-0707', as: 'arrows' },
-      { id: 'ico-0307', as: 'leafs' },
-      { id: 'ico-0394', as: 'deathkiss' },
-      { id: 'ico-0017', as: 'fireball' },
-      { id: 'ico-0078', as: 'fireball2' },
-    ],
-  });
-}
 
 window.engine = engine;
 const shadow = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
@@ -84,23 +65,23 @@ let dayT = 0.35;           // 0 = midnight, 0.5 = noon (the DayDial contract)
 let heading = 340;
 const camp = new UINode({ name: 'the-camp' });
 const bdCanvas = document.createElement('canvas');
-const bdTex = new THREE.CanvasTexture(bdCanvas);
-bdTex.colorSpace = THREE.SRGBColorSpace;
-bdTex.minFilter = THREE.LinearFilter;
-bdTex.magFilter = THREE.LinearFilter;
-bdTex.generateMipmaps = false;
-const bdQuad = new QuadNode({ texture: bdTex });
+const bdQuad = new ImageNode({ canvas: bdCanvas });
 camp.add(bdQuad);
 engine.layers.background.add(camp);
-camp.on('dispose', () => bdTex.dispose());
 const srnd = (n) => { let s = n; return () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff; };
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 const rgb = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 
+const print = scenePrint(camp, 'winter-camp');
 function paintCamp() {
   const W = Math.max(2, Math.round(engine.width)), H = Math.max(2, Math.round(engine.height));
   if (bdCanvas.width !== W || bdCanvas.height !== H) { bdCanvas.width = W; bdCanvas.height = H; }
   const ctx = bdCanvas.getContext('2d');
+  if (print.image) {
+    drawPrint(ctx, print.image, W, H, { zoom: 1.35, pan: Math.sin((heading - 340) * Math.PI / 180), night: .52 * (1 + Math.cos(dayT * Math.PI * 2)) / 2 });
+    bdQuad.refresh();
+    return;
+  }
   // daylight: 0 at midnight, 1 at noon, and the sky/snow lerp between two palettes
   // The light range is deliberately NARROW and dark. The first pass ran snow up to
   // (128,142,146) at noon and the field read as a flat grey wash fighting every
@@ -210,9 +191,9 @@ function paintCamp() {
   ctx.beginPath(); ctx.moveTo(tx - 22, ty); ctx.lineTo(tx - 4, ty - 50); ctx.lineTo(tx + 8, ty); ctx.closePath(); ctx.fill();
   ctx.fillStyle = 'rgba(232,160,70,0.10)';               // a little light inside it
   ctx.beginPath(); ctx.moveTo(tx - 16, ty); ctx.lineTo(tx - 5, ty - 36); ctx.lineTo(tx + 3, ty); ctx.closePath(); ctx.fill();
-  bdTex.needsUpdate = true;
+  bdQuad.refresh();
 }
-let paintedLight = -1, paintedPan = -1;
+let paintedLight = -1, paintedPan = -1, paintedCampImage;
 function repaintIfChanged() {
   const l = Math.round(dayT * 120), p = Math.round(heading);
   if (l === paintedLight && p === paintedPan) return;
@@ -222,31 +203,36 @@ function repaintIfChanged() {
 // zero-sized wrapper: a full-screen node beside the HUD siblings overlaps every one
 camp.onLayout = function () {
   bdQuad.setRect(0, 0, engine.width, engine.height);
-  paintedLight = -1;
+  if (paintedCampImage !== print.image || bdCanvas.width !== engine.width || bdCanvas.height !== engine.height) {
+    paintedCampImage = print.image;
+    paintedLight = -1;
+  }
   repaintIfChanged();
 };
 
 // ---- the larder: registered goods ----
-Eldritch.registerItem('pelt', { name: 'Winter Pelt', icon: 'leafs', stackMax: 10 });
-Eldritch.registerItem('fish', { name: 'Pale Fish', icon: 'arrows', stackMax: 5 });
-Eldritch.registerItem('cooked_fish', { name: 'Smoked Fish', icon: 'fireball', rarity: 'rare', stackMax: 5 });
-Eldritch.registerItem('wood', { name: 'Drift Timber', icon: 'book', stackMax: 20 });
-Eldritch.registerItem('cloak', { name: 'Pelt Cloak', icon: 'shield', rarity: 'rare', stackMax: 1 });
+registerCampIcons();
+Eldritch.registerItem('pelt', { name: 'Winter Pelt', icon: 'camp-pelt', stackMax: 10 });
+Eldritch.registerItem('fish', { name: 'Pale Fish', icon: 'camp-fish', stackMax: 5 });
+Eldritch.registerItem('cooked_fish', { name: 'Smoked Fish', icon: 'camp-smoked', rarity: 'rare', stackMax: 5 });
+Eldritch.registerItem('wood', { name: 'Drift Timber', icon: 'camp-timber', stackMax: 20 });
+Eldritch.registerItem('smoker', { name: 'Fish Smoker', icon: 'camp-smoker' });
+Eldritch.registerItem('cloak', { name: 'Pelt Cloak', icon: 'camp-cloak', rarity: 'rare', stackMax: 1 });
 
 // ---- body meters: STATIC warn tiers (STYLE §9 — never a pulse) ----
 const meters = new ResourceBar({ chips: [
-  { icon: 'fireball', value: 62, cap: 100, warnAt: 25, width: 110 }, // warmth
-  { icon: 'leafs', value: 41, cap: 100, warnAt: 20, width: 110 },    // hunger
-  { icon: 'arrows', value: 78, cap: 100, warnAt: 20, width: 110 },   // thirst
+  { icon: 'camp-warmth', value: 62, cap: 100, warnAt: 25, width: 110 }, // warmth
+  { icon: 'camp-fish', value: 41, cap: 100, warnAt: 20, width: 110 },    // hunger
+  { icon: 'camp-water', value: 78, cap: 100, warnAt: 20, width: 110 },   // thirst
 ], gap: 8 });
-meters.setPos(16, 12);
+meters.setPos(24, 100);
 engine.layers.background.add(meters);
 // The three chips were icon-only: "warmth", "hunger" and "thirst" existed ONLY in the
 // code comments above, so on screen they were three anonymous bars. STYLE 1a.1 — if the
 // label is not on the screen, the control does not have one.
 const METER_LABELS = ['Warmth', 'Hunger', 'Thirst'].map((t, i) => {
-  const n = new TextNode(t, { size: 10, color: COLORS.textMuted, shadow });
-  n.setPos(16 + i * 118, 42);
+  const n = caption(t);
+  n.setPos(24 + i * 118, 76);
   engine.layers.background.add(n);
   return n;
 });
@@ -259,7 +245,7 @@ const compass = new CompassStrip({
 engine.layers.background.add(compass);
 // say that the world turns, and how. The drag was the page's main verb and nothing
 // anywhere on screen mentioned it.
-const turnHint = new TextNode('Drag the snow to turn', { size: 10, color: COLORS.textFaint, shadow });
+const turnHint = new TextNode('Drag the snow to turn', { size: 13, color: COLORS.text, shadow });
 engine.layers.background.add(turnHint);
 
 // the raw heading Slider is gone. You turn by DRAGGING the world -
@@ -315,7 +301,7 @@ function recount() {
 }
 
 const chestWin = EldWindow.create({
-  title: 'The Frozen Chest', x: 445, y: 90,
+  title: 'Camp chest', x: 445, y: 90,
   content: (c) => {
     const chestGrid = new ItemGrid({ cols: 4, rows: 2 });
     chestGrid.setItem(0, 'wood', 18);
@@ -387,7 +373,7 @@ window.__survival = {
 // ---- the campfire: a ProcessPanel the page clocks ----
 // Both this and the recipe browser were UNTITLED — an In/Fuel/Out column and a tabbed
 // list, floating unnamed. STYLE 1a.1: say what a panel is.
-const fireLabel = new TextNode('Campfire — drag fish and timber in', { size: 11, color: COLORS.textMuted, shadow });
+const fireLabel = caption('Campfire  ·  Fish & timber');
 const browserLabel = new TextNode('Crafting', {
   font: FONTS.header, size: 12, smallCaps: true, letterSpacing: 1, color: COLORS.accent, shadow,
 });
@@ -445,9 +431,9 @@ engine.ticker.add((dt) => {
 // ---- the recipe browser: the page owns the ledger ----
 const browser = new RecipeBrowser({
   recipes: [
-    { id: 'cloak', label: 'Pelt Cloak', icon: 'shield', out: { id: 'cloak' }, needs: [{ id: 'pelt', count: 5 }], category: 'garb' },
-    { id: 'bundle', label: 'Timber Bundle', icon: 'book', out: { id: 'wood', count: 4 }, needs: [{ id: 'wood', count: 3 }], category: 'camp' },
-    { id: 'smoker', label: 'Fish Smoker', icon: 'fireball', out: { id: 'smoker' }, needs: [{ id: 'wood', count: 8 }, { id: 'fish', count: 2 }], category: 'camp' },
+    { id: 'cloak', label: 'Pelt Cloak', icon: 'camp-cloak', out: { id: 'cloak' }, needs: [{ id: 'pelt', count: 5 }], category: 'garb' },
+    { id: 'bundle', label: 'Timber Bundle', icon: 'camp-timber', out: { id: 'wood', count: 4 }, needs: [{ id: 'wood', count: 3 }], category: 'camp' },
+    { id: 'smoker', label: 'Fish Smoker', icon: 'camp-smoker', out: { id: 'smoker' }, needs: [{ id: 'wood', count: 8 }, { id: 'fish', count: 2 }], category: 'camp' },
   ],
   have: (id) => counts[id] ?? 0,
   onCraft: (v, e) => {
@@ -474,17 +460,29 @@ const browser = new RecipeBrowser({
 engine.layers.background.add(browser);
 recount();
 
+const campTitle = sceneHeading('The Long Winter');
+const satchelTitle = caption('Satchel');
+const beltTitle = caption('Quick slots');
+const chestButton = panelButton('Chest', chestWin);
+const recipeButton = panelButton('Recipes', browser, browserLabel);
+engine.layers.background.add(campTitle, satchelTitle, beltTitle, chestButton, recipeButton);
+Object.assign(window.__survival, { chestButton, recipeButton, fire, dayDial });
 const hud = new UINode({ name: 'winter-chrome' });
 engine.layers.background.add(hud);
 hud.onLayout = function () {
   const W = engine.width, H = engine.height;
-  compass.setPos(Math.round((W - compass.w) / 2), 10);
-  turnHint.setPos(Math.round((W - turnHint.w) / 2), 10 + compass.h + 4);
+  campTitle.setPos(24, 16);
+  compass.setPos(Math.round((W - compass.w) / 2), 20);
+  turnHint.setPos(Math.round((W - turnHint.w) / 2), compass.y + compass.h + 7);
   dayDial.setPos(Math.round((W - compass.w) / 2) - dayDial.w - 14, 8); // rides the compass's left shoulder
-  hotbar.setPos(Math.round((W - hotbar.w) / 2), H - hotbar.h - 60);
-  satchel.setPos(16, H - satchel.h - 60);
-  fire.setPos(W - fire.w - 16, H - fire.h - 60);
-  browser.setPos(W - browser.w - 16, 90);
+  hotbar.setPos(Math.round((W - hotbar.w) / 2), H - hotbar.h - 28);
+  satchel.setPos(16, H - satchel.h - 28);
+  fire.setPos(W - fire.w - 16, H - fire.h - 28);
+  satchelTitle.setPos(satchel.x, satchel.y - satchelTitle.h - 6);
+  beltTitle.setPos(hotbar.x, hotbar.y - beltTitle.h - 6);
+  chestButton.setPos(W - recipeButton.w - chestButton.w - 36, 22);
+  recipeButton.setPos(W - recipeButton.w - 24, 22);
+  browser.setPos(W - browser.w - 16, 94);
   browserLabel.setPos(browser.x, 90 - browserLabel.h - 4);
   fireLabel.setPos(fire.x, fire.y - fireLabel.h - 4);
   if (!chestWin.userPlaced) chestWin.setPos(Math.max(16, browser.x - chestWin.w - 16), 90); // the widget's claim flag
@@ -554,6 +552,10 @@ if (ASSERT) {
 
     // take-all, SEEDED so the relation is exact: the swept counts arrive whole in
     // the satchel and the chest empties — ">= before" was true even when nothing moved
+    chestButton.dispatch('click', {});
+    recipeButton.dispatch('click', {});
+    await wait(80);
+    ok('Chest and Recipes reveal the live storage and crafting surfaces', chestWin.visibleInTree() && browser.visibleInTree());
     chest.setItem(0, 'wood', 18);
     chest.setItem(1, 'pelt', 9);
     const tally = (g, id) => g.slots.reduce((t, _s, i) => {
@@ -616,7 +618,8 @@ if (ASSERT) {
     document.title = `SURVIVALHUD ASSERT ${fails === 0 ? 'PASS' : 'FAIL'} ${results.length - fails}/${results.length}`;
   })();
 } else {
-  setTimeout(() => {
+  setTimeout(async () => {
+    if (FROZEN) await settleGameArt(engine);
     document.title = window.__errs.length
       ? 'FAIL ' + String(window.__errs[0]).slice(0, 80)
       : 'SURVIVALHUD READY';

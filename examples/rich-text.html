@@ -17,7 +17,10 @@
      EventLog or toast it. Window three tortures the measurer with CJK, Cyrillic,
      Greek, Arabic (RTL is a documented limitation — everything renders
      left-to-right), and unbroken tokens — all reflowing with the window. -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
+<link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -31,7 +34,7 @@ const __consoleError = console.error.bind(console);
 console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a); };
 </script>
 <script type="module">
-import * as THREE from 'three';
+import { initShowcase, heading } from './shared/game-ui.js';
 import {
   Eldritch, EldWindow, EldToast,
   Button, TextField, EventLog, RadialMenu,
@@ -44,117 +47,17 @@ import {
 const params = new URLSearchParams(location.search);
 const FROZEN = params.has('freeze');
 const ASSERT = params.has('assert');
-Eldritch.init(FROZEN || ASSERT
+const engine = await initShowcase(FROZEN || ASSERT
   ? { background: false, vignette: false, timerDriven: true, contextMenu: false }
-  : { contextMenu: false }); // the ground circle rides right-click
-const engine = Eldritch.engine;
-
-// the icon pack: the procedural ability art died — the REAL icons
-// re-skin these names in place; fallback 'none' keeps the loud plate when
-// assets/ is absent, and FROZEN skips the async decode (the frozen-shelf law)
-if (!FROZEN) {
-  Eldritch.loadIcons({
-    base: '../assets/icons', fallback: 'none',
-    icons: [
-      { id: 'ico-3649', as: 'book' },
-    ],
-  });
-}
-
+  : { contextMenu: false },
+  'ritual-table', 0.18, ['book', 'fireball', 'deathkiss', 'shield', 'leafs']);
 window.engine = engine;
+const sceneTitle = heading('Rich text');
+sceneTitle.setPos(24, 14);
+engine.layers.background.add(sceneTitle);
 
 const shadow = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
 
-// ---- the scriptorium: ONE page-owned canvas, registry-free ----
-// The three windows sat over #04060a with the right quarter of the frame empty. The
-// markup work below is sound and is unchanged; it now happens at a desk.
-const scriptorium = new UINode({ name: 'scriptorium' });
-const sCanvas = document.createElement('canvas');
-const sTex = new THREE.CanvasTexture(sCanvas);
-sTex.colorSpace = THREE.SRGBColorSpace;
-sTex.minFilter = THREE.LinearFilter;
-sTex.magFilter = THREE.LinearFilter;
-sTex.generateMipmaps = false;
-const sQuad = new QuadNode({ texture: sTex });
-scriptorium.add(sQuad);
-engine.layers.background.add(scriptorium);
-scriptorium.on('dispose', () => sTex.dispose());
-const srnd = (n) => { let s = n; return () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff; };
-
-function paintScriptorium() {
-  const W = Math.max(2, Math.round(engine.width)), H = Math.max(2, Math.round(engine.height));
-  if (sCanvas.width !== W || sCanvas.height !== H) { sCanvas.width = W; sCanvas.height = H; }
-  const ctx = sCanvas.getContext('2d');
-  ctx.fillStyle = '#0c0a08';
-  ctx.fillRect(0, 0, W, H);
-
-  // the desk itself, filling the frame: long boards under everything
-  const r = srnd(4409);
-  for (let x = -40; x < W; x += 118) {
-    ctx.fillStyle = `rgba(26,20,15,${0.86 + r() * 0.14})`;
-    ctx.fillRect(x, 0, 118, H);
-    ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, H); ctx.stroke();
-    ctx.strokeStyle = 'rgba(96,78,54,0.07)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(x + 3.5, 0); ctx.lineTo(x + 3.5, H); ctx.stroke();
-  }
-
-  // drying pages pinned along the top edge, curling
-  const p = srnd(7717);
-  for (let i = 0; i < 7; i++) {
-    const px = 40 + i * Math.max(90, (W - 120) / 7), py = -18 + p() * 12;
-    const pw = 78 + p() * 26, ph = 96 + p() * 30;
-    if (px + pw > W) break;
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate((p() - 0.5) * 0.10);
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.fillRect(3, 4, pw, ph);
-    ctx.fillStyle = 'rgba(58,54,44,0.42)';
-    ctx.fillRect(0, 0, pw, ph);
-    ctx.strokeStyle = 'rgba(140,132,110,0.10)'; ctx.lineWidth = 1;
-    for (let k = 3; k < 9; k++) {
-      const y = (k * ph) / 10;
-      ctx.beginPath(); ctx.moveTo(7, y); ctx.lineTo(pw - 7 - p() * 22, y); ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  // The candle: a working scriptorium has exactly one light. Anchored to the strip of
-  // desk BELOW the windows rather than to a fraction of the frame - at H*0.70 it sat
-  // behind Other Tongues and only its glow ever reached the viewer.
-  const cx = Math.round(W * 0.90), cy = Math.min(H - 34, DESK.y + DESK.h + 40);
-  const pool = ctx.createRadialGradient(cx, cy, 8, cx, cy, Math.max(W, H) * 0.66);
-  pool.addColorStop(0, 'rgba(238,206,132,0.15)');
-  pool.addColorStop(0.42, 'rgba(238,206,132,0.045)');
-  pool.addColorStop(1, 'rgba(238,206,132,0)');
-  ctx.fillStyle = pool;
-  ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = 'rgba(214,206,186,0.30)';
-  ctx.fillRect(cx - 6, cy - 4, 12, 46);
-  ctx.fillStyle = 'rgba(246,224,150,0.65)';
-  ctx.beginPath(); ctx.ellipse(cx, cy - 12, 4, 9, 0, 0, Math.PI * 2); ctx.fill();
-
-  // the inkwell and a laid-down quill, on the same strip of desk
-  const ix = Math.round(W * 0.06), iy = Math.min(H - 26, DESK.y + DESK.h + 48);
-  ctx.fillStyle = 'rgba(0,0,0,0.62)';
-  ctx.beginPath(); ctx.ellipse(ix, iy, 22, 9, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = 'rgba(30,34,32,0.9)';
-  ctx.beginPath(); ctx.ellipse(ix, iy - 5, 18, 7, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(150,144,126,0.20)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(ix + 16, iy - 10);
-  ctx.quadraticCurveTo(ix + 74, iy - 44, ix + 128, iy - 32);
-  ctx.stroke();
-
-  // a spill, long dry
-  ctx.fillStyle = 'rgba(8,12,14,0.55)';
-  ctx.beginPath();
-  ctx.ellipse(Math.round(W * 0.36), Math.min(H - 18, DESK.y + DESK.h + 56), 90, 13, 0.06, 0, Math.PI * 2);
-  ctx.fill();
-
-  sTex.needsUpdate = true;
-}
 // ---- the desk: three lanes sized from the FRAME, not from three fixed corners ----
 // ONE floor, shared by the window that declares it and the suite that drives it there.
 // The reflow proof narrows the sampler to this width; when the two were a ctor option
@@ -167,7 +70,7 @@ const QUILL_MIN = 360;
 const TONGUES_MIN = 320;
 const DESK = (() => {
   const W = Math.round(engine.width), H = Math.round(engine.height);
-  const M = 24, GUT = 16, TOP = 16, TASKBAR = 46;
+  const M = 24, GUT = 16, TOP = 78, TASKBAR = 46;
   const h = Math.max(240, H - TASKBAR - 16 - TOP);
   const leftW = Math.max(SAMPLER_MIN, Math.round((W - M * 2 - GUT) * 0.40));
   const rightX = M + leftW + GUT;
@@ -176,15 +79,6 @@ const DESK = (() => {
   return { x: M, y: TOP, leftW, rightX, rightW, h, topH,
            botY: TOP + topH + GUT, botH: h - topH - GUT };
 })();
-// ZERO-SIZED wrapper: a sized full-screen node overlaps every sibling in the census.
-// Assigned AFTER the DESK block on purpose (3.2.x review): paintScriptorium reads
-// DESK, and an onLayout armed above the const was one early layout flush away from
-// a temporal-dead-zone throw at boot.
-scriptorium.onLayout = function () {
-  sQuad.setRect(0, 0, Math.round(engine.width), Math.round(engine.height));
-  paintScriptorium();
-};
-
 // The reflow column: a stretch VBox glued to the window's content lane, so a window
 // resize drives every fitWidth child to a new wrap width (the design requirement's demo spine).
 // The glue WRAPS the box's own onLayout (the rule: never replace, wrap).
@@ -210,7 +104,7 @@ const laneColumn = (win, opts = {}) => {
 
 // a single-line caption keeps its honest raster width (stretch must not lie it wide)
 const caption = (t) => {
-  const n = new TextNode(t, { size: 11, color: COLORS.textFaint, shadow });
+  const n = new TextNode(t, { size: 12, color: COLORS.textMuted, shadow });
   n.layoutStretch = false;
   return n;
 };

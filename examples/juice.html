@@ -17,7 +17,10 @@
      do-not-disturb. All four windows measure their own content; animated plates
      live inside fixed stage cells because the presets invalidate layout — a
      box-managed plate would be re-seated mid-flight. -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
+<link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -31,7 +34,7 @@ const __consoleError = console.error.bind(console);
 console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a); };
 </script>
 <script type="module">
-import * as THREE from 'three';
+import { initShowcase } from './shared/game-ui.js';
 import {
   Eldritch, EldWindow, EldNotify, EldToast, EldEvents,
   animateIn, animateOut, stagger,
@@ -46,123 +49,13 @@ import {
 const params = new URLSearchParams(location.search);
 const FROZEN = params.has('freeze');
 const ASSERT = params.has('assert');
-Eldritch.init(FROZEN || ASSERT
+const engine = await initShowcase(FROZEN || ASSERT
   ? { background: false, vignette: false, timerDriven: true, contextMenu: false }
-  : { contextMenu: false }); // the ground circle rides right-click
-const engine = Eldritch.engine;
-
-// the icon pack: the procedural ability art died — the REAL icons
-// re-skin these names in place; fallback 'none' keeps the loud plate when
-// assets/ is absent, and FROZEN skips the async decode (the frozen-shelf law)
-if (!FROZEN) {
-  Eldritch.loadIcons({
-    base: '../assets/icons', fallback: 'none',
-    icons: [
-      { id: 'ico-0489', as: 'blindinglight' },
-      { id: 'ico-3649', as: 'book' },
-      { id: 'ico-0394', as: 'deathkiss' },
-    ],
-  });
-}
-
+  : { contextMenu: false },
+  'guildhall', 0.29, ['blindinglight', 'book', 'deathkiss']);
 window.engine = engine;
 
 const shadow = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
-
-// ---- the rehearsal stage: ONE page-owned canvas, registry-free ----
-// This is a page about motion, and it played on #04060a. The instruments below are
-// unchanged; they are now standing in the room where a company would rehearse.
-const stage3d = new UINode({ name: 'rehearsal-stage' });
-const gCanvas = document.createElement('canvas');
-const gTex = new THREE.CanvasTexture(gCanvas);
-gTex.colorSpace = THREE.SRGBColorSpace;
-gTex.minFilter = THREE.LinearFilter;
-gTex.magFilter = THREE.LinearFilter;
-gTex.generateMipmaps = false;
-const gQuad = new QuadNode({ texture: gTex });
-stage3d.add(gQuad);
-engine.layers.background.add(stage3d);
-stage3d.on('dispose', () => gTex.dispose());
-const srnd = (n) => { let s = n; return () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff; };
-
-function paintStage() {
-  const W = Math.max(2, Math.round(engine.width)), H = Math.max(2, Math.round(engine.height));
-  if (gCanvas.width !== W || gCanvas.height !== H) { gCanvas.width = W; gCanvas.height = H; }
-  const ctx = gCanvas.getContext('2d');
-  const deck = Math.round(H * 0.52);        // where the back wall meets the boards
-
-  // the back wall, and the boards it stands on
-  const back = ctx.createLinearGradient(0, 0, 0, deck);
-  back.addColorStop(0, '#070a0b');
-  back.addColorStop(1, '#101617');
-  ctx.fillStyle = back;
-  ctx.fillRect(0, 0, W, deck);
-  ctx.fillStyle = '#120e0b';
-  ctx.fillRect(0, deck, W, H - deck);
-
-  // boards running away from the viewer: spacing widens toward the front so the
-  // plane agrees with the painted meeting line instead of floating over it
-  const r = srnd(3821);
-  ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1;
-  for (let i = 1; i < 16; i++) {
-    const t = i / 16;
-    const y = Math.round(deck + Math.pow(t, 1.7) * (H - deck)) + 0.5;
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-  }
-  for (let x = -20; x < W; x += 104) {
-    ctx.fillStyle = `rgba(28,21,16,${0.5 + r() * 0.5})`;
-    ctx.fillRect(x, deck, 104, H - deck);
-    ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(x + 1, deck); ctx.lineTo(x + 1, H); ctx.stroke();
-  }
-  ctx.fillStyle = 'rgba(0,0,0,0.55)';
-  ctx.fillRect(0, deck - 4, W, 8);
-
-  // the gantry, and three lanterns throwing cones onto the deck
-  ctx.fillStyle = 'rgba(0,0,0,0.5)';
-  ctx.fillRect(0, Math.round(H * 0.045), W, 16);
-  ctx.strokeStyle = 'rgba(88,100,96,0.10)'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(0, Math.round(H * 0.045) + 15.5); ctx.lineTo(W, Math.round(H * 0.045) + 15.5); ctx.stroke();
-  for (const f of [0.30, 0.50, 0.70]) {
-    const lx = Math.round(W * f), ly = Math.round(H * 0.045) + 16;
-    ctx.fillStyle = 'rgba(0,0,0,0.65)';
-    ctx.beginPath();
-    ctx.moveTo(lx - 13, ly + 20); ctx.lineTo(lx + 13, ly + 20);
-    ctx.lineTo(lx + 6, ly); ctx.lineTo(lx - 6, ly);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(238,220,150,0.30)';
-    ctx.fillRect(lx - 8, ly + 18, 16, 3);
-    const cone = ctx.createLinearGradient(lx, ly + 20, lx, H);
-    cone.addColorStop(0, 'rgba(238,220,150,0.075)');
-    cone.addColorStop(0.6, 'rgba(238,220,150,0.022)');
-    cone.addColorStop(1, 'rgba(238,220,150,0)');
-    ctx.fillStyle = cone;
-    ctx.beginPath();
-    ctx.moveTo(lx - 12, ly + 20); ctx.lineTo(lx + 12, ly + 20);
-    ctx.lineTo(lx + 150, H); ctx.lineTo(lx - 150, H);
-    ctx.closePath(); ctx.fill();
-  }
-
-  // a coil of rope and a sandbag against the back wall, stage left
-  const rx = Math.round(W * 0.115), ry = deck - 10;
-  ctx.strokeStyle = 'rgba(112,98,70,0.16)'; ctx.lineWidth = 3;
-  for (let i = 0; i < 4; i++) {
-    ctx.beginPath(); ctx.ellipse(rx, ry - i * 4, 26 - i * 3, 9 - i, 0, 0, Math.PI * 2); ctx.stroke();
-  }
-  ctx.fillStyle = 'rgba(0,0,0,0.5)';
-  ctx.beginPath(); ctx.ellipse(Math.round(W * 0.88), deck - 6, 30, 12, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = 'rgba(38,34,26,0.75)';
-  ctx.fillRect(Math.round(W * 0.88) - 22, deck - 52, 44, 46);
-  ctx.strokeStyle = 'rgba(96,88,66,0.12)'; ctx.lineWidth = 1;
-  ctx.strokeRect(Math.round(W * 0.88) - 21.5, deck - 51.5, 43, 45);
-
-  gTex.needsUpdate = true;
-}
-// ZERO-SIZED wrapper: a sized full-screen node overlaps every sibling in the census.
-stage3d.onLayout = function () {
-  gQuad.setRect(0, 0, Math.round(engine.width), Math.round(engine.height));
-  paintStage();
-};
 
 // A carved stone plate with a centered rune — the animation subject on this page.
 const makePlate = (label, w = 120, h = 80, { font = FONTS.header, size = 14, smallCaps = true, letterSpacing = 2 } = {}) => {
@@ -188,7 +81,10 @@ const galleryWin = EldWindow.create({
   content: (c, win) => {
     const stage = new UINode({});
     stage.setSize(140, 88);
-    const plate = makePlate('R’LYEH');
+    const plate = makePlate('');
+    const seal = new QuadNode({ texture: engine.textures.get('icon.blindinglight') });
+    seal.setRect(30, 10, 60, 60);
+    plate.add(seal);
     plate.setPos(10, 4);
     stage.add(plate);
     const stageRow = new HBox({ justify: 'center' });

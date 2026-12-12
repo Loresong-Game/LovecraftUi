@@ -22,7 +22,10 @@
      into chat stays typing. Right-click on the open hall raises the ground
      circle (Ready Check, Guild > Roster / Invite). The ready check pends every
      reachable frame and the answers land as chips. -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
+<link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -34,12 +37,13 @@ const __consoleError = console.error.bind(console);
 console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a); };
 </script>
 <script type="module">
+import { partyPrints } from './shared/illustration.js';
+import { initShowcase } from './shared/game-ui.js';
 import {
   Eldritch, PartyPanel, ChatBox, Table, Select, Button, RadialMenu,
   EldWindow, EldContextMenu, EldPopup,
   TextNode, UINode, QuadNode, COLORS, FONTS, hitTest, contentRect,
 } from '../src/lovecraft-ui.js';
-import * as THREE from 'three';
 
 const params = new URLSearchParams(location.search);
 const FROZEN = params.has('freeze');
@@ -50,26 +54,11 @@ const INSTRUMENTED = FROZEN || ASSERT
   || params.has('audit') || params.has('torture') || params.has('resize');
 const UISCALE = Number(params.get('uiscale'));
 const SCALE_OPT = Number.isFinite(UISCALE) && UISCALE > 0 ? { uiScale: UISCALE } : {};
-Eldritch.init(FROZEN || ASSERT
+const engine = await initShowcase(FROZEN || ASSERT
   ? { ...SCALE_OPT, background: false, vignette: false, timerDriven: true, contextMenu: false }
-  : { ...SCALE_OPT, contextMenu: false }); // the ground circle rides right-click
-const engine = Eldritch.engine;
-
-// ---- the icon pack (optional download): the RE-SKIN idiom ----
-// `as:` re-bakes ids this page already uses (the party buffs); `fallback: 'none'`
-// keeps the procedural art standing when assets/ is absent. Skipped under FROZEN:
-// frozen baselines run on the procedural art by necessity.
-if (!FROZEN) {
-  Eldritch.loadIcons({
-    base: '../assets/icons', fallback: 'none',
-    icons: [
-      { id: 'ico-0307', as: 'leafs' },
-      { id: 'ico-0210', as: 'shield' },
-      { id: 'ico-3649', as: 'book' },
-    ],
-  });
-}
-
+  : { ...SCALE_OPT, contextMenu: false },
+  'guildhall', 0.07, ['leafs', 'shield', 'book']);
+await partyPrints(engine, ['player', 'keeper', 'target', 'brine', 'scholar']);
 window.engine = engine;
 const shadow = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
 
@@ -78,265 +67,6 @@ const place = (node, fn) => {
   const own = node.onLayout?.bind(node);
   node.onLayout = function () { own?.(); fn.call(this); };
 };
-
-// ---- the hall: ONE page-owned canvas — braziers, banners, a long table,
-// moonlit lancets; deterministic paint, zero atlas entries by construction.
-// The quad rides the layer BARE (no wrapper): leaf decor is overlap-exempt by
-// type, so the furniture resting over the scenery costs no allowances ----
-const bdCanvas = document.createElement('canvas');
-const bdTex = new THREE.CanvasTexture(bdCanvas);
-bdTex.colorSpace = THREE.SRGBColorSpace;
-const bdQuad = new QuadNode({ texture: bdTex });
-function hallRng(seed) {
-  let s = seed >>> 0;
-  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-}
-function paintHall() {
-  const W = Math.max(2, engine.width), H = Math.max(2, engine.height);
-  if (bdCanvas.width !== W || bdCanvas.height !== H) { bdCanvas.width = W; bdCanvas.height = H; }
-  const ctx = bdCanvas.getContext('2d');
-  const r = hallRng(0x9a11);
-  // the hall stands in near-dark; the floor catches what little light there is
-  ctx.fillStyle = '#070808';
-  ctx.fillRect(0, 0, W, H);
-  const horizon = H * 0.42;
-  // the far wall: great stone courses, barely lit
-  const wall = ctx.createLinearGradient(0, 0, 0, horizon);
-  wall.addColorStop(0, '#0a0c0d');
-  wall.addColorStop(1, '#121110');
-  ctx.fillStyle = wall;
-  ctx.fillRect(0, 0, W, horizon);
-  ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-  ctx.lineWidth = 1;
-  for (let y = 40; y < horizon; y += 34) {
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-    const off = (y / 34) % 2 ? 40 : 0;
-    for (let x = off; x < W; x += 80) {
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, Math.min(y + 34, horizon)); ctx.stroke();
-    }
-  }
-  // the hearth: a warm arch low on the far wall, banked embers inside
-  {
-    const hx = W * 0.30, hw = 92, hh = horizon * 0.34, hy = horizon - hh;
-    ctx.fillStyle = '#050505';
-    ctx.beginPath();
-    ctx.moveTo(hx - hw / 2, horizon);
-    ctx.lineTo(hx - hw / 2, hy + hw / 3);
-    ctx.arc(hx, hy + hw / 3, hw / 2, Math.PI, 0);
-    ctx.lineTo(hx + hw / 2, horizon);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    const ember = ctx.createRadialGradient(hx, horizon - 8, 2, hx, horizon - 8, hw * 0.42);
-    ember.addColorStop(0, 'rgba(226,132,52,0.55)');
-    ember.addColorStop(0.5, 'rgba(180,80,30,0.22)');
-    ember.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = ember;
-    ctx.fillRect(hx - hw / 2, hy, hw, hh);
-  }
-  // lancet windows: stone-framed openings of leaded night glass
-  for (const wx of [W * 0.45, W * 0.62, W * 0.79]) {
-    const ww = 38, wh = horizon * 0.54, wy = horizon * 0.14;
-    const lancet = () => {
-      ctx.beginPath();
-      ctx.moveTo(wx - ww / 2, wy + wh);
-      ctx.lineTo(wx - ww / 2, wy + ww / 2);
-      ctx.arc(wx, wy + ww / 2, ww / 2, Math.PI, 0);
-      ctx.lineTo(wx + ww / 2, wy + wh);
-      ctx.closePath();
-    };
-    // the glass: cold night light, darker toward the sill
-    const moon = ctx.createLinearGradient(0, wy, 0, wy + wh);
-    moon.addColorStop(0, 'rgba(150,182,204,0.20)');
-    moon.addColorStop(1, 'rgba(120,150,170,0.05)');
-    ctx.fillStyle = moon;
-    lancet();
-    ctx.fill();
-    // leading: a mullion and three transoms cut the glass into panes
-    ctx.save();
-    lancet();
-    ctx.clip();
-    ctx.strokeStyle = 'rgba(4,6,7,0.9)';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(wx, wy);
-    ctx.lineTo(wx, wy + wh);
-    for (let i = 1; i <= 3; i++) {
-      ctx.moveTo(wx - ww / 2, wy + (wh * i) / 3.2);
-      ctx.lineTo(wx + ww / 2, wy + (wh * i) / 3.2);
-    }
-    ctx.stroke();
-    ctx.restore();
-    // the stone surround
-    ctx.strokeStyle = '#050708';
-    ctx.lineWidth = 5;
-    lancet();
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(120,130,128,0.25)';
-    ctx.lineWidth = 1.5;
-    lancet();
-    ctx.stroke();
-    // the shaft pooling on the floor
-    const pool = ctx.createLinearGradient(0, wy + wh, 0, H * 0.9);
-    pool.addColorStop(0, 'rgba(178,206,224,0.10)');
-    pool.addColorStop(1, 'rgba(178,206,224,0)');
-    ctx.fillStyle = pool;
-    ctx.beginPath();
-    ctx.moveTo(wx - ww / 2, wy + wh);
-    ctx.lineTo(wx + ww / 2, wy + wh);
-    ctx.lineTo(wx + ww * 2.1, H * 0.9);
-    ctx.lineTo(wx - ww * 2.1, H * 0.9);
-    ctx.closePath();
-    ctx.fill();
-  }
-  // the guild banner between the windows: a deep verdigris drop with the sigil
-  const bx = W * 0.535, bw = 62, bh = horizon * 0.66;
-  ctx.fillStyle = '#0e2418';
-  ctx.beginPath();
-  ctx.moveTo(bx - bw / 2, 6);
-  ctx.lineTo(bx + bw / 2, 6);
-  ctx.lineTo(bx + bw / 2, bh - 16);
-  ctx.lineTo(bx, bh);
-  ctx.lineTo(bx - bw / 2, bh - 16);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(111,209,139,0.45)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(111,209,139,0.08)';
-  ctx.fill();
-  // the sigil: a lantern ring over a keel line, glowing faintly
-  ctx.save();
-  ctx.shadowColor = 'rgba(111,209,139,0.8)';
-  ctx.shadowBlur = 10;
-  ctx.strokeStyle = 'rgba(140,224,168,0.85)';
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.arc(bx, bh * 0.4, 14, 0, Math.PI * 2);
-  ctx.moveTo(bx, bh * 0.4 - 22);
-  ctx.lineTo(bx, bh * 0.4 + 22);
-  ctx.moveTo(bx - 11, bh * 0.4 + 16);
-  ctx.quadraticCurveTo(bx, bh * 0.4 + 26, bx + 11, bh * 0.4 + 16);
-  ctx.stroke();
-  ctx.restore();
-  // the floor: long flags running toward the wall, then the hall table
-  const floor = ctx.createLinearGradient(0, horizon, 0, H);
-  floor.addColorStop(0, '#161311');
-  floor.addColorStop(1, '#0b0a09');
-  ctx.fillStyle = floor;
-  ctx.fillRect(0, horizon, W, H - horizon);
-  ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-  for (let i = -6; i <= 6; i++) {
-    ctx.beginPath();
-    ctx.moveTo(W / 2 + i * 60, horizon);
-    ctx.lineTo(W / 2 + i * 210, H);
-    ctx.stroke();
-  }
-  for (let y = horizon + 18; y < H; y += (y - horizon) * 0.5 + 16) {
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-  }
-  // the long table, low right where the frame breathes — legs, a bench, and
-  // the day's charts left out under a candle
-  {
-    const t0x = W * 0.60, t1x = W * 0.97;
-    const topY0 = H * 0.655, topY1 = H * 0.615, botY0 = H * 0.775, botY1 = H * 0.72;
-    ctx.fillStyle = '#2c2014';
-    ctx.beginPath();
-    ctx.moveTo(t0x, topY0);
-    ctx.lineTo(t1x, topY1);
-    ctx.lineTo(t1x + W * 0.02, botY1);
-    ctx.lineTo(t0x + W * 0.01, botY0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.7)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    // the lit board edge facing the hearth
-    ctx.strokeStyle = 'rgba(216,150,70,0.22)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(t0x, topY0);
-    ctx.lineTo(t1x, topY1);
-    ctx.stroke();
-    // legs falling into the dark
-    ctx.strokeStyle = '#191008';
-    ctx.lineWidth = 7;
-    for (const [lx, ly] of [[t0x + 14, botY0], [W * 0.78, (botY0 + botY1) / 2], [t1x - 6, botY1]]) {
-      ctx.beginPath();
-      ctx.moveTo(lx, ly);
-      ctx.lineTo(lx - 4, Math.min(H - 4, ly + H * 0.09));
-      ctx.stroke();
-    }
-    // a bench line this side
-    ctx.strokeStyle = '#1c1610';
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.moveTo(t0x + W * 0.02, H * 0.84);
-    ctx.lineTo(t1x - W * 0.03, H * 0.79);
-    ctx.stroke();
-    // charts and a ledger left out on the NEAR boards (the guild window rests
-    // over the table's far end — the props live where the frame can see them)
-    ctx.save();
-    ctx.translate(W * 0.705, H * 0.715);
-    ctx.rotate(-0.06);
-    ctx.fillStyle = '#c9bd9c';
-    ctx.fillRect(-26, -14, 52, 30);
-    ctx.fillStyle = 'rgba(0,0,0,0.25)';
-    for (let i = 0; i < 4; i++) ctx.fillRect(-20, -8 + i * 6, 40, 1.4);
-    ctx.restore();
-    ctx.save();
-    ctx.translate(W * 0.79, H * 0.705);
-    ctx.rotate(0.1);
-    ctx.fillStyle = '#b8a880';
-    ctx.fillRect(-16, -11, 34, 22);
-    ctx.strokeStyle = 'rgba(80,60,30,0.6)';
-    ctx.strokeRect(-16, -11, 34, 22);
-    ctx.restore();
-    // the candle: a point of true warmth on the boards
-    const cx2 = W * 0.655, cy2 = H * 0.705;
-    const cg = ctx.createRadialGradient(cx2, cy2, 1, cx2, cy2, 70);
-    cg.addColorStop(0, 'rgba(240,190,110,0.55)');
-    cg.addColorStop(0.4, 'rgba(220,150,70,0.16)');
-    cg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = cg;
-    ctx.fillRect(cx2 - 70, cy2 - 70, 140, 140);
-    ctx.fillStyle = '#e8d8a8';
-    ctx.fillRect(cx2 - 1.5, cy2 - 9, 3, 9);
-  }
-  // warmth without furniture: brazier glows pool where the guild gathers (a
-  // drawn bowl read as a stray stool on the open flags — light alone reads true)
-  for (const [gx, gy, r0] of [[W * 0.36, H * 0.60, 170], [W * 0.115, H * 0.42, 130]]) {
-    const g = ctx.createRadialGradient(gx, gy, 8, gx, gy, r0);
-    g.addColorStop(0, 'rgba(226,160,80,0.16)');
-    g.addColorStop(0.5, 'rgba(210,130,55,0.06)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(gx - r0, gy - r0, r0 * 2, r0 * 2);
-  }
-  // the hearth's warmth pooling onto the near flags
-  {
-    const g = ctx.createRadialGradient(W * 0.30, horizon + 20, 10, W * 0.30, horizon + 20, 220);
-    g.addColorStop(0, 'rgba(216,140,60,0.16)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(W * 0.30 - 220, horizon - 100, 440, 340);
-  }
-  // drifting motes in the moonlight (seeded — bit-stable under ?freeze=1)
-  for (let i = 0; i < 70; i++) {
-    const x = r() * W, y = r() * H * 0.8;
-    ctx.fillStyle = `rgba(180,200,210,${0.02 + r() * 0.05})`;
-    ctx.fillRect(x, y, 1.5, 1.5);
-  }
-  bdTex.needsUpdate = true;
-}
-place(bdQuad, function () {
-  this.setRect(0, 0, engine.width, engine.height);
-  paintHall();
-});
-bdQuad.on('dispose', () => bdTex.dispose());
-engine.layers.background.add(bdQuad);
 
 // ---- the models: the game owns the guild and the group; widgets afford ----
 const RANKS = ['Guildmaster', 'Officer', 'Veteran', 'Member', 'Initiate'];
@@ -392,7 +122,7 @@ const PARTY_SEED = [
   { id: 'mora', name: 'Mora Quayle', level: 58, role: 'healer', portrait: 'portrait.keeper', hp: 132, hpMax: 170, mp: 96, mpMax: 180 },
   { id: 'ezel', name: 'Ezel Harrow', level: 57, role: 'damage', portrait: 'portrait.target', hp: 121, hpMax: 150, mp: 88, mpMax: 120 },
   { id: 'brack', name: 'Brack Tideman', level: 60, role: 'damage', portrait: 'portrait.brine', hp: 0, hpMax: 190, mp: 30, mpMax: 110, state: 'dead' },
-  { id: 'sela', name: 'Sela Voss', level: 55, role: 'damage', portrait: 'portrait.keeper', hp: 130, hpMax: 160, mp: 70, mpMax: 140, state: 'offline' },
+  { id: 'sela', name: 'Sela Voss', level: 55, role: 'damage', portrait: engine.textures.has('portrait.scholar') ? 'portrait.scholar' : 'portrait.keeper', hp: 130, hpMax: 160, mp: 70, mpMax: 140, state: 'offline' },
 ];
 
 // ---- the chat: guild / officer / party voices plus whispers ----
@@ -408,13 +138,13 @@ const targetText = new TextNode('Target: —', {
   color: COLORS.textMuted, shadow,
 });
 chatHeader.add(channelSel, targetText);
-chatHeader.setSize(430, 26);
+chatHeader.setSize(430, 34);
 place(chatHeader, function () {
   // glued to the chat's live TOP by the same INPUTS the chat derives from —
   // reading chat.y here would trail the grip by one layout beat (the
  // game-hud lesson: a glue that reads a sibling's laid-out state races the
  // settle; chat.h updates synchronously under the grip's setRect)
-  this.setPos(290, engine.height - 50 - 8 - chat.h - 30);
+  this.setPos(Math.round((engine.width - CHAT_W) / 2) - 135, engine.height - 50 - 8 - chat.h - 40);
   channelSel.setPos(0, 0);
   targetText.setPos(124, 6);
 });
@@ -436,7 +166,7 @@ const chat = new ChatBox({
   resizable: { corner: 'tr', minW: 340, minH: 160 },
 });
 place(chat, function () {
-  this.setPos(290, engine.height - 50 - 8 - this.h);
+  this.setPos(Math.round((engine.width - CHAT_W) / 2) - 135, engine.height - 50 - 8 - this.h);
   // THE FREEDOM LAW ("what if I want to drag my chat to
  // cover most of the screen?"): no element budgets the grip. The old live
   // ceiling read guildWin.x, so MOVING the window snapped a grown chat down on
@@ -700,9 +430,9 @@ function openGuildWindow() {
     // horizontal rail can stand; height fills the column down to the taskbar
     // band so the member list stops feeling cramped (the roster scrolls
     // vertically inside, the MMO norm).
-    x: 740, y: 56, resizable: false,
+    x: Math.max(740, engine.width - roster.tableW - 74), y: 56, resizable: false,
     width: roster.tableW
-      + (434 - contentRect(engine.textures.frame('window.frame'), 434, 470).w) + 2,
+      + (434 - contentRect(engine.textures.frame('window.frame'), 434, 470).w) + 20,
     height: Math.min(650, engine.height - 56 - 50 - 8),
     footer: [inviteBtn],
     content: (c) => {
@@ -712,9 +442,11 @@ function openGuildWindow() {
       // its label past minWidth, and a hand-guessed x was the original rail: at
       // x322 the ~99px face reached 421 and overran every box the window had
       motdEdit.setPos(Math.round(roster.tableW + 2 - motdEdit.w - 2), 22);
-      motdText.setPos(10, 52);
-      onlineText.setPos(10, 88);
-      roster.setPos(0, 110);
+      c.onLayout = () => {
+        motdText.setPos(10, 52);
+        onlineText.setPos(10, 58 + motdText.h);
+        roster.setPos(0, onlineText.y + onlineText.h + 10);
+      };
       c.add(guildName, motdLabel, motdEdit, motdText, onlineText, roster);
     },
     onClose: () => { guildWin = null; },
@@ -758,6 +490,10 @@ engine.bus.on('pointerdown', (e) => {
 });
 
 // ---- the living hall (parked under every instrument) ----
+function hallRng(seed) {
+  let s = seed >>> 0;
+  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+}
 const CHATTER = [
   ['guild', 'Odo Marsh', 'Any word from the lighthouse crew?'],
   ['guild', 'Wren Carro', 'The nets came up empty again. Empty and WET.'],
@@ -770,6 +506,15 @@ const CHATTER = [
   ['guild', 'Casmir Lowe', 'Lost a boot to the marsh. The GOOD boot.'],
   ['guild', 'Lena Morrow', 'Reading the old charts by the north brazier if anyone cares.'],
 ];
+// A short history keeps the chosen channel and the ready-check gesture in context.
+for (const [tag, speaker, message] of [
+  ['guild', 'Odo Marsh', 'Has the harbor bell rung yet?'],
+  ['officer', 'Ivo Blackquay', 'Once. Meet us on the quay before the third.'],
+  ['party', 'Mora Quayle', 'Wards are ready when you are.'],
+]) {
+  const c = CHANNELS[tag];
+  chat.log(`{color:${c.color}}[${c.tag}] ${speaker}:{/} ${message}`, 'CHAT', { ts: '' });
+}
 if (!INSTRUMENTED) {
   const rng = hallRng(0x51de);
   let tChat = 4.5, tGuild = 11, tDrift = 1.6;

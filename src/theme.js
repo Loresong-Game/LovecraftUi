@@ -2,55 +2,58 @@
 
 export const COLORS = {
   // Accent family (verdigris green)
-  accent: '#6fd18b',            // eldritch verdigris-green: titles, selected, level, currency
-  accentGlow: 'rgba(111,209,139,0.35)',
-  accentFaint: 'rgba(111,209,139,0.15)', // the faint wash rides the hover floor
-  accentBorder: 'rgba(111,209,139,0.3)',
-  bone: '#d8cdaa',              // carved-bone titles where green overwhelms
+  accent: '#92e2cd',            // eldritch verdigris-green: titles, selected, level, currency
+  accentGlow: 'rgba(109,227,199,0.38)',
+  accentFaint: 'rgba(109,227,199,0.15)', // the faint wash rides the hover floor
+  accentBorder: 'rgba(149,221,204,0.48)',
+  bone: '#f6e5c5',              // carved-bone titles where green overwhelms
 
   // Text — every token holds ≥ 4.5:1 on abyss1 (law; dark-on-dark
  // mandate). Hierarchy by brightness: text > muted > faint > disabled; widget-disabled
   // states ALSO dim via setNodeDisabled's fxOpacity, so textDisabled itself stays
   // legible for its other job — placeholders.
-  text: '#b7c0b6',              // body (fog-gray)
-  textBright: '#dde4da',        // inputs, tooltip body
-  textMuted: '#9aa795',         // secondary / descriptions (was #93a08e)
-  textFaint: '#87937f',         // tertiary labels, timestamps (was #74806f — 3.8:1, failed)
-  textDisabled: '#79856f',      // placeholder / disabled (was #566053 — 2.9:1, failed)
+  text: '#e0e6e1',              // body (fog-gray)
+  textBright: '#f5f4eb',        // inputs, tooltip body
+  textMuted: '#b9c9c6',  // secondary / descriptions
+  textFaint: '#9fb5b3',  // tertiary labels, timestamps
+  textDisabled: '#91a6a5',      // placeholder / disabled (was #566053 — 2.9:1, failed)
   textWhite: '#ffffff',         // cooldown numbers, bar text
 
   // Semantic
-  positive: '#8fe8a8',
-  negative: '#d96a5a',
-  healthTop: '#a83232', healthMid: '#701d1d', healthBot: '#4a0f12',   // arterial ichor
-  manaTop: '#7b5fae', manaMid: '#523f7d', manaBot: '#2c1f4d',         // void-purple (Sanity)
+  positive: '#98e3b1',
+  negative: '#ff968c',
+  healthTop: '#eb7666', healthMid: '#a93c40', healthBot: '#5c1627',   // arterial ichor
+  manaTop: '#b49be7', manaMid: '#7451ac', manaBot: '#39215f',         // void-purple (Sanity)
   enemy: '#cc3a2a', enemyBorder: '#7a1a10',
   ally: '#58c88f', allyBorder: '#1f7a4f',
-  quest: '#e8d86a',
-  talentGold: '#e8c86a', // the maxed talent's gilt: rank text, plate rim, satisfied arrows
-  talentGoldGlow: 'rgba(232,200,106,0.35)', // its glow partner (canvas shadowColor duty)
-  eventType: '#cfe86a',
-  link: '#7cc3a6',              // inline clickable runs ({link:} markup) — quiet sea-glass,
+  quest: '#f3cf8e',
+  talentGold: '#ffda8e', // the maxed talent's gilt: rank text, plate rim, satisfied arrows
+  talentGoldGlow: 'rgba(241,192,104,0.42)', // its glow partner (canvas shadowColor duty)
+  eventType: '#edca90',
+  link: '#91e8d4',              // inline clickable runs ({link:} markup) — quiet sea-glass,
                                 // deliberately softer than accent (STYLE §7 ruling)
 
   // Rarity (tooltips)
-  rarityCommon: '#ffffff', rarityRare: '#4a90d9', rarityEpic: '#a335ee', rarityLegendary: '#ff8000',
+  rarityCommon: '#ffffff', rarityRare: '#7ec4fc', rarityEpic: '#cf9cff', rarityLegendary: '#ffb55c',
 
   // Surfaces
-  abyss0: '#04060a', abyss1: '#0b1016', abyss2: '#0d1826',
-  panel: 'rgba(0,0,0,0.3)', panelDeep: 'rgba(0,0,0,0.5)', panelDeeper: 'rgba(0,0,0,0.7)',
-  panelFill: 'rgba(15,21,18,0.78)', // panel.dark's body — a VISIBLE step off the abyss (
-                                    //   was rgba(4,7,6,0.55), near-black on near-black)
-  scrim: 'rgba(0,0,0,0.75)',
-  stoneButton: 'rgba(24,32,26,0.85)', stoneButtonHover: 'rgba(38,52,42,0.9)',
+  abyss0: '#040b10', abyss1: '#09151b', abyss2: '#11232a',
+  panel: 'rgba(5,14,20,0.58)', panelDeep: 'rgba(2,11,17,0.78)', panelDeeper: 'rgba(2,9,13,0.90)',
+  panelFill: 'rgba(13,27,34,0.95)', // panel.dark's body — a VISIBLE step off the abyss (
+
+  scrim: 'rgba(1,7,12,0.66)',
+  stoneButton: 'rgba(23,48,52,0.97)', stoneButtonHover: 'rgba(33,74,72,0.98)',
+
+  // Metal inlay, separate from semantic and text colors
+  brass: '#c9a975', brassLight: '#f6dc9e', brassShadow: '#735839',
 
   // Borders
-  divider: '#2a332c', dividerDark: '#1c231e', border: '#39443a', borderLight: '#4a5a4c',
+  divider: '#36484c', dividerDark: '#1f3136', border: '#465b5e', borderLight: '#68817c',
 
   // Stone palette (procedural art)
-  stoneDark: '#1a1e1c', stoneMid: '#2e3430', stoneLight: '#454e47', stoneHi: '#5c675e',
-  mossDark: '#1f3527', moss: '#2e5238', verdigris: '#3f7a5c',
-  voidBlack: '#050708', inkParchment: '#0d1210',
+  stoneDark: '#102229', stoneMid: '#233b42', stoneLight: '#456165', stoneHi: '#94ada6',
+  mossDark: '#133237', moss: '#23544f', verdigris: '#428a79',
+  voidBlack: '#030a0d', inkParchment: '#101a1c',
 };
 
 export const FONTS = {

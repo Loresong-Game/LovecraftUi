@@ -680,7 +680,7 @@ class StatBar extends UINode {
     // the fill deliberately tucks under the frame lip (2px inset vs the panel's
     // declared content box) — classic bar art, declared per the allowance rule
     this.fill.auditAllow('containment');
-    this.text = new TextNode('', { size: 10, color: COLORS.textWhite, shadow: { color: '#000', dx: 1, dy: 1, blur: 1 } });
+    this.text = new TextNode('', { font: FONTS.mono, size: 11, color: COLORS.textWhite, shadow: { color: '#000', dx: 1, dy: 1, blur: 1 } });
     this.add(this.bg, this.fill, this.text);
     this.pct = opts.pct ?? 100;
     this._displayPct = this.pct;

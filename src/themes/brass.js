@@ -11,6 +11,8 @@ import { COLORS } from '../theme.js';
 
 export const brass = {
   colors: {
+    brass: '#e4b875', brassLight: '#ffe2ab', brassShadow: '#825432',
+    panelFill: 'rgba(32,25,19,0.96)',
     // accent family: verdigris → lamplit brass
     accent: '#d9a960',
     accentGlow: 'rgba(217,169,96,0.35)',
@@ -22,8 +24,8 @@ export const brass = {
     text: '#c2bba8',
     textBright: '#e6e0d0',
     textMuted: '#9a927e',
-    textFaint: '#7a7260',
-    textDisabled: '#5a543f',
+    textFaint: '#ab9d87',
+    textDisabled: '#9a917e',
 
     // semantic: keep meaning, warm the quest gold slightly
     quest: '#e8c86a',

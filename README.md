@@ -1,11 +1,9 @@
 # LovecraftUI — Lovecraftian WebGL Game Interface Library
 
-A build-free, three.js-rendered game UI library. Eldritch horror theme: carved stonework, dark
-abyssal fog, verdigris-green accents. Every texture is generated procedurally at load with a
-seeded generator — the library REQUIRES **zero image files** (an optional 3,840-icon painted
-pack ships under `assets/icons`; see "The icon pack" below). It provides a complete interface toolkit: windows, dialogs, drag-and-drop action bars, tooltips,
-selects, sortable tables, sliders, text input, unit frames, minimap, taskbar — plus things only a
-WebGL renderer can offer, like orbs of true liquid.
+LovecraftUI is a build-free game interface library for three.js. Windows, menus,
+text input, drag-and-drop slots, tables, minimaps and liquid orbs share one WebGL
+canvas. The library paints its own frames and controls and requires no image files.
+The demos add illustrated scenes, local fonts and a collection of 3,840 painted icons.
 
 ### ▶ See it running: **[lovecraftui.com](https://lovecraftui.com)**
 
@@ -16,9 +14,9 @@ Every example page below runs live in the browser there — no install, no build
 > ### Building an interface? Read **[docs/GUIDE.md](docs/GUIDE.md)** first.
 > docs/GUIDE.md is the authoritative construction guide — the include recipe, the one correct way to
 > create each component, and the conventions (coordinates, layering, events, scrolling). This
-> README is orientation and reference. **`examples/index.html` is the hub of every working
-> page**; `examples/game-hud.html` is the 1.0 flagship (a complete combat HUD in one file) and
-> `examples/demo.html` is the widget-by-widget showcase. The uniform widget contract lives in
+> README is orientation and reference. Start with the [widget showcase](examples/demo.html),
+> [skill trees](examples/trees.html), and [social HUD](examples/social-hud.html).
+> [Browse all 25 examples](examples/index.html) or [open the ten playable game interfaces](examples/index.html#game-screens). The uniform widget contract lives in
 > **[docs/API.md](docs/API.md)**; recipes in **[docs/COOKBOOK.md](docs/COOKBOOK.md)**.
 
 > ### Extending the library? **[docs/EXTENDING.md](docs/EXTENDING.md)** is the contract.
@@ -31,7 +29,7 @@ Every example page below runs live in the browser there — no install, no build
 
 | Type | Count | Description |
 |------|-------|-------------|
-| Generated textures | 128 | Stone frames, controls, icons, portraits, map, cursor, body plates — all procedural |
+| Generated textures | Per registry | Slate frames, controls, portraits, map, cursor and body plates. Read `engine.textures.count` after loading your icons. |
 | Behavior systems | 8 | `EldWindow` (windows/taskbar), `EldPopup`, `EldDragDrop`, `EldTooltip`, `EldContextMenu`, `EldToast`, `EldNotify`, `EldEvents` — plus the focus/gamepad model, the `Store` ledger, and the animation/sound rails |
 | Widgets | 70+ | Buttons through full genre kits (strategy, survival, crafting, talent grids); see the API table below |
 | 3D accents | 2 | Liquid orbs, ambient abyss scene |
@@ -42,63 +40,36 @@ Requires WebGL2 (every current browser). No npm, no bundler — ES modules serve
 
 ---
 
-## File Structure
+## Package and file index
 
-```
-LovecraftUi/
-├── README.md                  # This file (orientation + reference)
-├── LICENSE                    # MIT (three.js separately MIT)
-├── VERSION                    # Current version (matches Eldritch.version)
-├── assets/
-│   └── icons/                 # OPTIONAL painted icon pack: 60 atlas sheets +
-│                              #   the generated manifest.mjs. Nothing loads it
-│                              #   unless a page calls loadIcons/loadIconPack;
-│                              #   delete the folder and every page still boots
-│                              #   art-complete on the procedural painters.
-├── docs/
-│   ├── GUIDE.md               # How to build an interface with the library
-│   ├── API.md                 # The uniform widget contract + per-widget reference
-│   ├── COOKBOOK.md            # Composition recipes backed by the example pages
-│   ├── THEMING.md             # Token → surface table, seeds, strings
-│   ├── GALLERY.md             # The index of proof: one row per example page
-│   ├── EXTENDING.md           # UINode subclass contract, painter rules, typing recipe
-│   └── STYLE.md               # The game-feel law (visual/interaction rules)
-├── types/
-│   └── lovecraft-ui.d.ts      # Hand-written typings for the whole public surface
-├── vendor/
-│   ├── three.module.js        # three.js r178 (pinned, vendored)
-│   └── three.core.js          # its companion chunk
-├── src/
-│   ├── lovecraft-ui.js        # ★ PUBLIC ENTRY — import everything from here
-│   ├── strings.js             # the user-facing string table (init({strings}) overrides)
-│   ├── animate.js             # animateIn/Out/stagger presets + the reducedMotion gate
-│   ├── store.js               # Store + bind/bindText/bindEnabled (the bound ledger)
-│   ├── theme.js               # palette, fonts, metrics
-│   ├── anim.js                # Ticker + tween system
-│   ├── node.js                # UINode base (tree, events, dirty flags)
-│   ├── layout.js              # free-placement helpers
-│   ├── layoutbox.js           # the layout engine: VBox/HBox/GridBox/Stack/Spacer/Divider
-│   ├── primitives.js          # QuadNode, NineSliceNode, Accent3DNode
-│   ├── text.js                # TextNode (canvas-rasterized text)
-│   ├── clip.js                # ClipRegion + ScrollArea
-│   ├── layers.js              # paint-order renumbering, focus counter, z-slabs
-│   ├── hit.js                 # hit testing + hover synthesis
-│   ├── input.js               # pointer/keyboard plumbing, hidden IME input
-│   ├── input-gamepad.js       # GamepadNav (d-pad/stick focus, repeat clocks)
-│   ├── focus.js               # FocusManager (traversal, activation, Escape stack)
-│   ├── engine.js              # renderer, cameras, frame pipeline
-│   ├── texgen.js              # texture factory/registry, cursors, seeded RNG
-│   ├── art.js                 # stonework painters (frames, controls)
-│   ├── art-icons.js           # icon/portrait/map painters
-│   ├── icons.js               # the OPTIONAL icon pack loader (loadIcons/loadIconPack)
-│   ├── fx.js                  # background scene, vignette, orb shader
-│   ├── debug.js               # ?debug=1 overlay (bounds, hit chain, perf HUD) + DebugInspector
-│   ├── audit.js               # runAudit(engine): the six-rule page auditor (?audit=1)
-│   ├── torture.js             # the interaction-states walker + the resize walker
-│   ├── themes/                # shipped presets: brass (warm tycoon), aether (sci-fi glass)
-│   └── widgets/               # every widget, by kit — see docs/API.md
-└── examples/                  # 26 runnable pages; index.html is the hub
-```
+| Path | Contents |
+|---|---|
+| `index.html`, `favicon.ico` | Product homepage, featured widgets, game gallery and setup commands |
+| `LICENSE`, `VERSION` | MIT license and version matching `Eldritch.version` |
+| `assets/site/` | Site styles and scripts, typefaces, engraving and 25 catalog previews |
+| `assets/game/` | Optional scenes, portraits, creature prints, equipment and sprite sheets |
+| `assets/icons/` | Optional icon pack with 60 sheets and `manifest.mjs` |
+| `examples/` | Standalone pages, linked from `examples/index.html` |
+| `examples/shared/` | Demo fonts, boot helpers, illustration loaders and camp icon painters |
+| `docs/GUIDE.md`, `API.md`, `COOKBOOK.md` | Construction guide, widget reference and composition recipes |
+| `docs/THEMING.md`, `STYLE.md` | Tokens, seed offsets, strings and design conventions |
+| `docs/EXTENDING.md`, `GALLERY.md` | Extension guide and demo index |
+| `types/lovecraft-ui.d.ts` | Public TypeScript definitions |
+| `vendor/three.module.js`, `vendor/three.core.js` | Vendored three.js r178 modules |
+
+Import the library from **`src/lovecraft-ui.js`**. The following paths are relative to `src/`.
+
+| Files | Responsibility |
+|---|---|
+| `engine.js`, `layers.js`, `node.js` | Renderer, cameras, paint order, UI tree and events |
+| `primitives.js`, `text.js`, `clip.js` | Quads, images, nine-slice frames, 3D accents, text and scroll areas |
+| `layout.js`, `layoutbox.js` | Placement helpers, boxes, grids and stacks |
+| `hit.js`, `input.js`, `input-gamepad.js`, `focus.js` | Hit testing, pointer, keyboard, IME, controller navigation and focus |
+| `theme.js`, `themes/`, `strings.js` | Colors, metrics, fonts, Brass and Aether presets and translatable strings |
+| `texgen.js`, `art.js`, `art-icons.js`, `icons.js` | Texture registry, seeded painters, icons, portraits, map and pack loader |
+| `anim.js`, `animate.js`, `fx.js` | Ticker, tweens, motion presets, vignette and liquid simulation |
+| `widgets/`, `store.js` | Widget implementations, state and bindings |
+| `debug.js`, `audit.js`, `torture.js` | Inspector, layout auditor, interaction and resize checks |
 
 ---
 
@@ -108,7 +79,7 @@ Serve the folder over HTTP (ES modules do not load from `file://`):
 
 ```
 python -m http.server 8000
-# open http://localhost:8000/examples/demo.html
+# open http://localhost:8000/ for the product site or /examples/ for the showcase catalog
 ```
 
 A bundler is optional — the folder is the distribution. For a Vite or esbuild build,
@@ -507,12 +478,12 @@ wires the `WorldAnchorLayer`/`OffscreenIndicator`/`InteractPrompt`, the
 `TitleCard`, and the `CompassStrip` whole.
 
 The drawn hand (`examples/deckbuilder.html` is the table):
-`Card({id, name, cost, type, body, art, rarity, size})` — a procedural own-raster
-card frame (the instance owns its canvas, the TextNode model, so cards cost ZERO
-atlas textures): rarity trim via the `COLORS.rarity*` tokens, a painted cost gem
-under a live cost number, an art well fed by the icon registry (`icon.<art>`), a
-small-caps name in the rarity color, a type line, and a `compileMarkup` rich-text
-body; `hand` (126×176) and `full` (180×252) variants ride `CARD_SIZES`, and
+`Card({id, name, cost, type, body, art, rarity, size})` draws the frame on an instance-owned canvas.
+The trim carries the rarity color. A fixed cost gem, the card name, its type
+and a rich-text body remain live widgets. The art well accepts a registered
+icon or a named texture. Square icons sit in the center, while a landscape
+illustration fills the well. The `hand` (126×176) and `full` (180×252)
+variants ride `CARD_SIZES`, and
 `setPlayable(v)` lights the affordance film (hover-inspect zoom fell per the cut
 line) · `HandFan({cards, maxWidth, lift, arc, onPlay})` — the arc that holds
 them: overlap-resolving layout at 1..12 cards (spacing compresses into the width
@@ -820,7 +791,8 @@ same carved silhouette as a procedural one, not a black square over it.
 **The re-skin idiom is how a page should adopt the pack:** point `as:` at an icon
 id the page already uses and the registry re-bakes that one name in place, so
 every live quad follows with no page code and the atlas count never moves;
-`fallback: 'none'` leaves the procedural art standing when `assets/` is absent.
+`fallback: 'none'` keeps the current texture if the pack is unavailable. Unregistered
+icon names get an engraved initial. Use `fallback: 'glyph'` for the pack’s letter fallback.
 
 ```js
 await Eldritch.loadIcons({ base: 'assets/icons', fallback: 'none', icons: [
@@ -833,10 +805,11 @@ pack-owned texture per sheet; per-icon views by offset/repeat, inset half a
 source texel against neighbour bleed; `trim(keep)` releases shelves you have
 scrolled past, and `Eldritch.destroy()` drains any live pack) —
 `examples/icon-browser.html` is the searchable vault over the full set. The
-procedural painters remain the default: **pages boot art-complete with the
-`assets/` folder deleted**, and `?freeze=1` snapshot boots deliberately run on
-the procedural baseline because a screenshot is taken at the load event and
-cannot wait for an async decode.
+examples also load local fonts and scene illustrations from `assets/site/fonts/`
+and `assets/game/`. Their shared presentation lives in `examples/shared/`. Each
+scene has a procedural first paint and remains playable when optional files are
+unavailable. On these ten pages, `?freeze=1` parks the simulation and the READY
+title signals that the scene has finished painting. [View the ten game interfaces](assets/site/game-interfaces.webp).
 
 Runtime item/choice unlocks: `MenuList`/`ChoiceList` items take a
 `reason` string — a disabled row explains itself on hover via tooltip — and
@@ -1163,12 +1136,16 @@ via `data.phase`).
 
 ## Theme
 
-Palette and fonts live in `src/theme.js` (`COLORS`, `FONTS`, `METRICS`). Accent is verdigris-green
-`#6fd18b`; titles are spaced small-caps serif; health is arterial ichor, mana is void-purple
-sanity. All stone art derives from the seeded generator in `src/art.js` — change the seeds or
-painters there to re-cut every stone in the interface. The ability icon ids
-(`fireball, fireball2, shield, sword, arrows, blindinglight, book, deathkiss, leafs`) are kept from
-consistent conventions throughout; the drawn art and tooltip lore are Lovecraftian.
+The stock palette uses deep slate, a sea-green accent (`#92e2cd`), bone lettering
+and brass inlay. Edit `COLORS`, `FONTS` and `METRICS` through the boot theme or
+try the [theme gallery](examples/theme-gallery.html). Its palette shows changed
+tokens for Brass, Aether and your edits. See [theming](docs/THEMING.md) for the
+preset and painter contracts.
+
+The widget examples and games use the same frame painters in `src/art.js`.
+`examples/shared/game-ui.js` loads the demo fonts and the selected icon aliases.
+`examples/shared/illustration.js` handles scenes and portraits. Missing artwork
+leaves the functional controls and their fallback graphics available.
 
 ---
 
@@ -1190,16 +1167,11 @@ browser or in headless CI without any tooling from this repository:
   the auditor at each step; titles `RESIZE <n>`.
 - `?freeze=1` parks every page clock for a bit-stable screenshot.
 
-Read a title, and you know whether the page is healthy:
+For example, open [the local showcase suite](http://localhost:8000/examples/demo.html?assert=1)
+in a browser with a viewport of at least 1280 × 720. The tab title reports
+the outcome. Test pages use `timerDriven: true` to keep the ticker independent
+of animation frame callbacks.
 
-```
-chrome --headless=new --dump-dom --virtual-time-budget=240000 \
-       --window-size=1280,760 http://localhost:8000/examples/demo.html?assert=1
-```
-
-Pass `timerDriven: true` to `Eldritch.init()` on test pages — headless DOM
-dumps never fire `requestAnimationFrame`. Keep the window size: smaller
-viewports let the taskbar swallow fixture clicks.
 
 ---
 

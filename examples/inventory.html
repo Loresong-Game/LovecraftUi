@@ -14,7 +14,10 @@
      stacking engine, through public APIs only. The old floating caption died in
      : right-click-for-rites is the inventory genre's own convention, and the
      market window carries its one line of merchant voice inside its titled panel. -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
+<link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -26,6 +29,8 @@ const __consoleError = console.error.bind(console);
 console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a); };
 </script>
 <script type="module">
+import { equipmentPrint } from './shared/illustration.js';
+import { initShowcase, heading } from './shared/game-ui.js';
 import {
   Eldritch, EldWindow, EldPopup, EldContextMenu, EldToast, EldEvents, EldDragDrop, ItemGrid, CharacterSheet,
   Button, NumberField, RadialMenu, UINode, QuadNode, NineSliceNode, TextNode, EventLog, ToggleLabel,
@@ -61,11 +66,12 @@ const USABLE = new Set(['moss_poultice']);
 const params = new URLSearchParams(location.search);
 const FROZEN = params.has('freeze');
 const ASSERT = params.has('assert');
-Eldritch.init(FROZEN || ASSERT
+const engine = await initShowcase(FROZEN || ASSERT
   ? { background: false, vignette: false, timerDriven: true, contextMenu: false }
-  : { contextMenu: false }); // the ground circle rides right-click
-const engine = Eldritch.engine;
+  : { contextMenu: false },
+  'ritual-table', 0.48);
 window.engine = engine;
+await equipmentPrint(engine);
 
 const HOUSE_SHADOW = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
 const title = (t, size = 15) => new TextNode(t, {
@@ -96,7 +102,7 @@ purseNode.onLayout = function () {
 paintPurse();
 
 // ---- bags + sealed chest (kept) ----
-const header = title('The Reliquary', 24);
+const header = heading('The Reliquary');
 const satchelTitle = title('Satchel');
 const satchel = new ItemGrid({ cols: 6, rows: 3 });
 satchel.setItem(0, 'moss_poultice', 7);
@@ -117,18 +123,23 @@ seal.on('change', (e) => {
 });
 
 // ---- the worn kit: typed slots where they sit on the body ----
-const kitTitle = title('The Worn Kit');
+const kitTitle = title('Equipment');
 const WEAR = { ward: ['elder_sigil'], tome: ['sea_grimoire'], quiver: ['bone_darts'], charm: ['void_shard'] };
 const wears = (slot) => (itemId) => WEAR[slot].includes(itemId);
 const sheet = new CharacterSheet({
   slots: [
-    { id: 'ward', label: 'Ward', x: 0, y: 0, accepts: wears('ward') },
-    { id: 'tome', label: 'Tome', x: 0, y: 70, accepts: wears('tome') },
-    { id: 'quiver', label: 'Quiver', x: 150, y: 0, accepts: wears('quiver') },
-    { id: 'charm', label: 'Charm', x: 150, y: 70, accepts: wears('charm') },
+    { id: 'ward', label: 'Ward', x: 0, y: 54, accepts: wears('ward') },
+    { id: 'tome', label: 'Tome', x: 0, y: 212, accepts: wears('tome') },
+    { id: 'quiver', label: 'Quiver', x: 306, y: 54, accepts: wears('quiver') },
+    { id: 'charm', label: 'Charm', x: 306, y: 212, accepts: wears('charm') },
   ],
-  figureRect: { x: 58, y: 0, w: 82, h: 136 },
+  figureRect: { x: 63, y: 0, w: 228, h: 380 },
 });
+for (const { label, grid, x, y } of sheet.slots) {
+  const text = new TextNode(label, { size: 12, color: COLORS.textMuted, shadow: HOUSE_SHADOW });
+  text.setPos(18 + x + Math.round((grid.w - text.w) / 2), 18 + y + grid.h + 6);
+  sheet.add(text);
+}
 sheet.linkTransfer(satchel); // shift-click strips a worn piece back into the satchel
 sheet.on('equipchange', (e) => EldEvents.log(e.item ? `${itemData(e.item).name} rides the ${e.slot}.` : `The ${e.slot} slot empties.`, 'GEAR'));
 
@@ -150,7 +161,7 @@ engine.layers.background.add(root);
 // the slot ring does.
 const detail = new UINode({ name: 'examined' });
 const detailBg = new NineSliceNode(engine.textures.frame('panel.dark'));
-const dHead = new TextNode('The Examined Piece', {
+const dHead = new TextNode('Item details', {
   font: FONTS.header, size: 12, smallCaps: true, letterSpacing: 2, color: COLORS.accent, shadow: HOUSE_SHADOW,
 });
 const dArt = new QuadNode({ texture: engine.textures.get('slot.frame') });
@@ -158,12 +169,12 @@ const dIcon = new QuadNode({ color: COLORS.voidBlack });
 const dName = new TextNode('', { font: FONTS.header, size: 16, smallCaps: true, letterSpacing: 1, color: COLORS.bone, shadow: HOUSE_SHADOW });
 const dRar = new TextNode('', { size: 11, color: COLORS.textMuted, shadow: HOUSE_SHADOW });
 const dDesc = new TextNode('Hover a stack to read it.', {
-  size: 12, color: COLORS.textFaint, shadow: HOUSE_SHADOW, multiline: true, maxWidth: 420,
+  size: 12, color: COLORS.textFaint, shadow: HOUSE_SHADOW, multiline: true, maxWidth: 660,
 });
 const dCount = new TextNode('', { font: FONTS.mono, size: 12, color: COLORS.text, shadow: HOUSE_SHADOW });
 detail.add(detailBg, dHead, dArt, dIcon, dName, dRar, dDesc, dCount);
-detail.setSize(520, 150);
-detailBg.setRect(0, 0, 520, 150);
+detail.setSize(708, 150);
+detailBg.setRect(0, 0, detail.w, detail.h);
 dHead.setPos(14, 10);
 dArt.setRect(14, 36, 72, 72);
 dIcon.setRect(20, 42, 60, 60);
@@ -203,34 +214,36 @@ for (const grid of [satchel, chest]) {
   }
 }
 
+examine('moss_poultice', satchel.getItem(0).count);
+const hint = new TextNode('Drag to equip or transfer. Right-click a stack for more actions.', {
+  size: 14, color: COLORS.text, shadow: HOUSE_SHADOW,
+});
+engine.layers.background.add(hint);
 root.onLayout = function () {
-  header.setPos(Math.round((engine.width - header.w) / 2), 22);
   // three columns: the satchel, the chest + ledger, the worn kit
   const midW = Math.max(chest.w, log.w);
   const left = Math.round((engine.width - (satchel.w + 40 + midW + 40 + sheet.w)) / 2);
-  satchelTitle.setPos(left, 96);
-  satchel.setPos(left, 122);
+  const top = Math.max(0, Math.round((engine.height - 720) / 2));
+  header.setPos(left, 18 + top);
+  hint.setPos(left, 70 + top);
+  satchelTitle.setPos(left, 100 + top);
+  satchel.setPos(left, 126 + top);
   // stacked, not side-by-side: the row form ran the second button under the log
   // column (the census's Button-on-EventLog overlap)
-  btnVendor.setPos(left, 122 + satchel.h + 14);
-  btnLoot.setPos(left, 122 + satchel.h + 14 + btnVendor.h + 8);
+  btnVendor.setPos(left, 126 + top + satchel.h + 14);
+  btnLoot.setPos(left, 126 + top + satchel.h + 14 + btnVendor.h + 8);
   const rx = left + satchel.w + 40;
-  chestTitle.setPos(rx, 96);
-  chest.setPos(rx, 122);
-  seal.setPos(rx, 122 + chest.h + 10);
-  // the ledger fills what the frame leaves between the seal row and the examined
-  // panel (the 140px ledger read too little; the flat 170
- // bump overlapped the panel by 13px at the short ~665px headless viewport the
- // instruments read). Derived from the SAME inputs the panel's y uses below —
-  // never from detail's laid-out rect (the glue lesson).
-  const detailTop = Math.max(360, engine.height - detail.h - 74);
-  log.setSize(330, Math.max(120, Math.min(170, detailTop - (122 + chest.h + 40) - 8)));
-  log.setPos(rx, 122 + chest.h + 40);
+  chestTitle.setPos(rx, 100 + top);
+  chest.setPos(rx, 126 + top);
+  seal.setPos(rx, 126 + top + chest.h + 10);
+  const detailTop = top + 486;
+  log.setSize(330, detailTop - (126 + top + chest.h + 40) - 16);
+  log.setPos(rx, 126 + top + chest.h + 40);
   const kx = rx + midW + 40;
-  kitTitle.setPos(kx, 96);
-  sheet.setPos(kx, 122);
-  purseNode.setPos(Math.round(engine.width - purseNode.w - 24), 26);
-  detail.setPos(left, Math.max(360, engine.height - detail.h - 74));
+  kitTitle.setPos(kx, 100 + top);
+  sheet.setPos(kx, 126 + top);
+  purseNode.setPos(kx + sheet.w - purseNode.w, 38 + top);
+  detail.setPos(left, detailTop);
 };
 
 // ---- shared "how many?" dialog: the NumberField stepper in a small window ----
@@ -497,9 +510,7 @@ window.inventoryApi.ground = ground;
 // those exact names in place: every filled slot follows on its own — no
 // registerItem round trip, no slot refresh, no new names — and the atlas budget
 // never moves. `fallback: 'none'` leaves the procedural art standing when the
-// assets folder is absent. Runs on every boot except the frozen snapshot, whose
-// exclusion is mechanical: --screenshot captures at the load event and cannot
-// wait for an async decode (see game-hud.html for the measurement).
+// assets folder is absent. Frozen boots also wait for the printed icons.
 const PACK_ITEMS = [
   { id: 'ico-0305', as: 'leafs' },     // Briar Remedy over the moss poultice
   { id: 'ico-0707', as: 'arrows' },    // Bonecast Shortbow over the bone darts
@@ -507,9 +518,8 @@ const PACK_ITEMS = [
   { id: 'ico-3650', as: 'book' },      // Forbidden Grimoire over the sea grimoire
   { id: 'ico-0049', as: 'shield' },    // Ember Seal over the elder sigil
 ];
-const packReady = FROZEN
-  ? Promise.resolve({ registered: [], missing: ['(frozen: procedural baseline)'] })
-  : Eldritch.loadIcons({ base: '../assets/icons', fallback: 'none', icons: PACK_ITEMS });
+const packReady = Eldritch.loadIcons({ base: '../assets/icons', fallback: 'none', icons: PACK_ITEMS });
+if (FROZEN) await packReady;
 
 // ---- ?assert=1: the in-page suite (the rites through the page's own verbs) ----
 if (ASSERT) {
@@ -522,8 +532,7 @@ if (ASSERT) {
     return t + (it && it.item === id ? it.count : 0);
   }, 0);
   (async () => {
-    // the pack lands first: the suite is the instrument that CAN await it, so
-    // this is where the painted art gets proved (the frozen shot cannot)
+    // the pack lands first: wait for the in-place bake before inspecting the plates
     const packRes = await packReady;
     await wait(900); // the boot pop tweens settle
 

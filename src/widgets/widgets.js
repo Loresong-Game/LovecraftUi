@@ -111,7 +111,7 @@ export class Button extends UINode {
       // 's inactive-component exemption, so the "textMuted because the
       // disabled token fails 4.5:1" compromise is retired - a dead face is
       // ALLOWED to be dim, and dim is what makes it read dead.
-      font: FONTS.header, size: 15, color: this.disabled ? COLORS.textDisabled : COLORS.accent,
+      font: FONTS.header, size: 15, color: this.disabled ? COLORS.textDisabled : COLORS.bone,
       smallCaps: true, letterSpacing: 1, shadow: { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 },
     });
     // a button's label is its FACE — centered on the
@@ -174,7 +174,7 @@ export class Button extends UINode {
  // audit's WCAG inactive exemption): the flat sunken button.disabled
     // frame AND a genuinely dim glyph together make a dead control unmistakable
     // beside a live one - the pager report's whole complaint.
-    this.label.setColor(v ? COLORS.textDisabled : COLORS.accent);
+    this.label.setColor(v ? COLORS.textDisabled : COLORS.bone);
     this._refresh();
   }
 
@@ -192,7 +192,7 @@ export class Button extends UINode {
     this.frame.setRect(0, 0, this.w, this.h);
     this.wash?.setRect(0, 0, this.w, this.h);
     const press = (this._pressed || this.checked) && !this.disabled ? 2 : 0;
-    this.label.setPos(Math.round((this.w - this.label.w) / 2), Math.round((this.h - 6 - this.label.h) / 2) + press);
+    this.label.setPos(Math.round((this.w - this.label.w) / 2), Math.round((this.h - 2 - this.label.h) / 2) + press);
   }
 }
 
@@ -711,8 +711,9 @@ export class Slider extends UINode {
     this.step = opts.step > 0 ? opts.step : 1; // 0/negative would collapse _snap to NaN
     this.value = this._snap(opts.value ?? 50); // on the lattice from birth (NumberField parity)
     this.track = new NineSliceNode(frame('slider.track'));
+    this.fill = new QuadNode({ color: COLORS.accent, opacity: .85 });
     this.thumb = new QuadNode({ texture: tex('slider.thumb.normal'), interactive: false });
-    this.add(this.track, this.thumb);
+    this.add(this.track, this.fill, this.thumb);
     this.setSize(opts.width ?? 200, 24);
     this.focusable = true;
     this.touchDragOwner = true; // a touch on the slider drags the slider, never pans
@@ -798,7 +799,9 @@ export class Slider extends UINode {
     this.track.setRect(0, 0, this.w, 20);
     const inner = this.w - 24;
     const ratio = (this.value - this.min) / Math.max(1e-6, this.max - this.min);
-    this.thumb.setRect(Math.round(ratio * inner), -2, 24, 24);
+    const pos = Math.round(ratio * inner);
+    this.fill.setRect(12, 9, pos, 2);
+    this.thumb.setRect(pos, -2, 24, 24);
     if (this.labels) {
       const n = this.labels.length;
       this.labels.forEach((l, i) => {

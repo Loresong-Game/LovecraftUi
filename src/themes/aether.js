@@ -8,6 +8,8 @@
 
 export const aether = {
   colors: {
+    brass: '#85b9d1', brassLight: '#d7f2ff', brassShadow: '#416780',
+    panelFill: 'rgba(13,27,48,0.95)',
     // accent family: verdigris → coolant cyan
     accent: '#6ac8e8',
     accentGlow: 'rgba(106,200,232,0.35)',
@@ -19,8 +21,8 @@ export const aether = {
     text: '#b6c4cc',
     textBright: '#e0ecf2',
     textMuted: '#8fa4b0',
-    textFaint: '#70828e',
-    textDisabled: '#4e5c66',
+    textFaint: '#9bafbd',
+    textDisabled: '#8595a3',
 
     quest: '#e8e06a',
     eventType: '#9ae8d8',

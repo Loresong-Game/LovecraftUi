@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071214">
+  <title>LovecraftUI — A WebGL game interface library</title>
+  <meta name="description" content="Build game screens with 70+ three.js widgets. Try LovecraftUI’s draggable windows, branching skill trees, guild rosters, and party controls in the browser.">
+  <link rel="canonical" href="https://lovecraftui.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://lovecraftui.com/">
+  <meta property="og:title" content="LovecraftUI — Interfaces from the deep">
+  <meta property="og:description" content="Try the widget showcase, skill trees, and social HUD in LovecraftUI’s build-free three.js library.">
+  <meta property="og:image" content="https://lovecraftui.com/assets/site/social.jpg">
+  <meta property="og:image:alt" content="The LovecraftUI kraken mark and a sea creature towering over a ship.">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" sizes="16x16 32x32 48x48" href="favicon.ico">
+  <link rel="apple-touch-icon" href="assets/site/kraken-mark.png">
+  <link rel="preload" href="assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/site/site.css">
+  <script src="assets/site/site.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="brand" href="./" aria-label="LovecraftUI home">
+        <img src="assets/site/kraken-96.png" width="44" height="44" alt="">
+        <span>Lovecraft<i>UI</i></span>
+      </a>
+      <nav class="site-nav" aria-label="Main navigation">
+        <a href="examples/index.html">Showcases</a>
+        <a class="wide-nav" href="#quick-start">Quick start</a>
+        <a class="wide-nav" href="https://lovecraftui.com/source/docs/GUIDE.md">Docs</a>
+        <a class="source-link" href="https://lovecraftui.com/source">GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <picture class="hero-art">
+        <source media="(max-width: 680px)" srcset="assets/site/drowned-coast-small.webp">
+        <img src="assets/site/drowned-coast.webp" width="1774" height="887" fetchpriority="high" alt="">
+      </picture>
+      <div class="wrap hero-inner">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="rule" aria-hidden="true"></span>Open-source game UI library</p>
+          <h1 id="hero-title">Interfaces from<br><em>the deep.</em></h1>
+          <p class="hero-intro">Build game interfaces with 70+ widgets for three.js. Try the controls, unlock skills, or rally a party in your browser. No build step required.</p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#showcases">Explore widgets <span aria-hidden="true">→</span></a>
+            <a class="button button-secondary" href="#quick-start">Get started</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="metric-band">
+      <dl class="wrap metrics" aria-label="Library at a glance">
+        <div><dt>UI widgets</dt><dd>70<span>+</span></dd></div>
+        <div><dt>Live showcases</dt><dd>25</dd></div>
+        <div><dt>Painted icons</dt><dd>3,840</dd></div>
+        <div><dt>License</dt><dd>MIT</dd></div>
+      </dl>
+    </div>
+
+    <section class="wrap section" id="showcases" aria-labelledby="featured-title">
+      <div class="section-heading">
+        <h2 id="featured-title">Widgets and <em>screens</em></h2>
+        <a class="text-link" href="examples/index.html">View all 25 <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="featured-grid">
+        <a class="showcase-card" href="examples/demo.html">
+          <div class="card-media"><img src="assets/site/widget-showcase.webp" width="952" height="462" loading="lazy" alt="Framed window controls, illustrated abilities and a drag-and-drop action bar"></div>
+          <div class="card-copy">
+            <p class="eyebrow">Windows and controls</p>
+            <h3>Widget showcase</h3>
+            <p>Open a character sheet, arrange windows, and try the sliders, menus, and tooltips.</p>
+            <span class="launch">Launch demo <span aria-hidden="true">↗</span></span>
+          </div>
+        </a>
+        <a class="showcase-card" href="examples/trees.html">
+          <div class="card-media"><img src="assets/site/skill-trees.webp" width="952" height="462" loading="lazy" alt="Three branches of illustrated skills and their prerequisites"></div>
+          <div class="card-copy">
+            <p class="eyebrow">Progression</p>
+            <h3>Skill trees</h3>
+            <p>Spend points across three disciplines to unlock new tiers, then refund a rank to try another build.</p>
+            <span class="launch">Launch demo <span aria-hidden="true">↗</span></span>
+          </div>
+        </a>
+        <a class="showcase-card" href="examples/social-hud.html">
+          <div class="card-media"><img src="assets/site/social-hud.webp" width="952" height="462" loading="lazy" alt="Five party portraits beside a chat window and sortable guild roster"></div>
+          <div class="card-copy">
+            <p class="eyebrow">Guilds and parties</p>
+            <h3>Social HUD</h3>
+            <p>Manage guild ranks, switch chat channels, and run a ready check from the party panel.</p>
+            <span class="launch">Launch demo <span aria-hidden="true">↗</span></span>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <section class="games" aria-labelledby="game-title">
+      <div class="wrap section">
+        <div class="section-heading">
+          <h2 id="game-title">Game <em>interfaces</em></h2>
+          <a class="text-link" href="examples/index.html#game-screens">View all 10 <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="game-gallery">
+          <div class="gallery-controls" hidden>
+            <button type="button" aria-label="Previous game">←</button>
+            <output aria-live="polite"></output>
+            <button type="button" aria-label="Next game">→</button>
+          </div>
+          <article class="scene">
+            <div class="scene-copy">
+              <p class="eyebrow"><span class="rule" aria-hidden="true"></span>Combat HUD</p>
+              <h3>The Drowned Hall</h3>
+              <p>Invoke a rite from your action bar. Watch cooldowns, track the Star-Spawn’s health, and follow the fight in the combat log.</p>
+              <a class="button button-primary" href="examples/game-hud.html">Play demo <span aria-hidden="true">↗</span></a>
+            </div>
+            <img src="assets/site/combat-hud.webp" width="1280" height="720" loading="lazy" alt="A creature emerging from the flooded hall between the combat controls and minimap">
+          </article>
+          <article class="scene" hidden>
+            <div class="scene-copy">
+              <p class="eyebrow"><span class="rule" aria-hidden="true"></span>Deckbuilder</p>
+              <h3>The Drawn Hand</h3>
+              <p>Draw a hand of illustrated cards. Read the creatures’ intentions, spend energy to play a rite, and choose your next encounter.</p>
+              <a class="button button-primary" href="examples/deckbuilder.html">Play demo <span aria-hidden="true">↗</span></a>
+            </div>
+            <img src="assets/site/deckbuilder.webp" width="1280" height="720" loading="lazy" alt="Cards, energy counters and creatures on a candlelit gaming table">
+          </article>
+          <article class="scene" hidden>
+            <div class="scene-copy">
+              <p class="eyebrow"><span class="rule" aria-hidden="true"></span>Narrative dialogue</p>
+              <h3>The Lighthouse Keeper</h3>
+              <p>Choose an answer before the lantern dims. The journal keeps a record of the conversation and the promises you make.</p>
+              <a class="button button-primary" href="examples/narrative.html">Play demo <span aria-hidden="true">↗</span></a>
+            </div>
+            <img src="assets/site/previews/narrative.webp" width="768" height="432" loading="lazy" alt="A keeper holding a lantern above a dialogue box and timed responses">
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="quick-start" id="quick-start" aria-labelledby="start-title">
+      <div class="wrap start-grid">
+        <div>
+          <h2 id="start-title">Run it <em>locally.</em></h2>
+          <p>Clone the library and serve the folder over HTTP. Open <code>localhost:8000/examples/</code> to try the demos.</p>
+          <a class="text-link" href="https://lovecraftui.com/source/docs/GUIDE.md">Read the build guide <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="terminal">
+          <div class="terminal-bar">
+            <span><span class="prompt-icon" aria-hidden="true">›_</span> Terminal</span>
+            <button class="copy-button" type="button" data-copy="setup-code" hidden>Copy commands</button>
+          </div>
+          <pre><code id="setup-code"><span class="cmd">git clone</span> https://lovecraftui.com/git/LovecraftUi.git
+<span class="cmd">cd</span> LovecraftUi
+<span class="cmd">python</span> -m http.server 8000</code></pre>
+          <span class="visually-hidden" id="copy-status" role="status"></span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <a class="brand" href="./" aria-label="LovecraftUI home">
+        <img src="assets/site/kraken-96.png" width="32" height="32" alt="">
+        <span>Lovecraft<i>UI</i></span>
+      </a>
+      <span class="version">v1.0.0</span>
+      <nav aria-label="Footer navigation">
+        <a href="https://lovecraftui.com/source/docs/API.md">API reference</a>
+        <a href="https://lovecraftui.com/source/LICENSE">MIT license</a>
+        <a href="https://threejs.org/">three.js <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

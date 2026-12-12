@@ -5,10 +5,8 @@ import { seededRandom } from './texgen.js';
 import { COLORS } from './theme.js';
 import { roundRect, shade } from './art.js';
 
-const ICON = 64; // CSS px author size for ability icons
-
 // Exported for custom icon painters (Eldritch.registerIcon/registerAbility).
-export function iconBase(ctx, w, h, { rim = 'rgba(111,209,139,0.45)', bg0 = '#101713', bg1 = '#060a08' } = {}) {
+export function iconBase(ctx, w, h, { rim = COLORS.border, bg0 = COLORS.stoneDark, bg1 = COLORS.voidBlack } = {}) {
   ctx.clearRect(0, 0, w, h);
   roundRect(ctx, 1, 1, w - 2, h - 2, 8);
   const g = ctx.createRadialGradient(w / 2, h / 2 - 6, 4, w / 2, h / 2, w * 0.75);
@@ -26,18 +24,8 @@ export function iconBase(ctx, w, h, { rim = 'rgba(111,209,139,0.45)', bg0 = '#10
 export function glow(ctx, color, blur) { ctx.shadowColor = color; ctx.shadowBlur = blur; }
 export function noGlow(ctx) { ctx.shadowBlur = 0; }
 
-// The procedural ABILITY painters were removed in favor of the painted pack: "these are
-// terrible... they need to be deleted. if they're used anywhere they need to
-// be replaced with our actual icons" — every ability glyph now comes from the
-// REAL icon pack (assets/icons, browsable in icon-browser) via loadIcons
-// aliases on each page. Only INTERFACE art stays procedural (the exception
-// list: ui.* chrome, currency coins, minimap marks, slot/socket stone, the
-// figure model, the instrument glyphs). An un-aliased icon.<name> resolves to
-// the loud fallback plate — visible, deliberate, never a silent blank. The
-// FROZEN baselines show plates in ability sockets by the frozen-shelf law
-// (--screenshot cannot await the pack's async decode); ?assert=1 suites keep
-// proving the pack re-skin, which CAN await.
-const abilityPainters = {};
+// Ability artwork comes from the optional painted sheets. The registry
+// provides pending glyphs until the corresponding cells have been decoded.
 
 // ---- UI icons (cogwheel/puzzle/rows/save/tune), 32 CSS ----
 function uiIconPaint(kind, state) {
@@ -284,47 +272,61 @@ function portraitBrine(ctx, w, h) { // the brine-touched sailor under a sou'west
   ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.stroke();
 }
 
-function minimapImage(ctx, w, h) { // R'lyeh Depths: abyssal ruins
+// Bathymetric chart. Re-use each closed coastline for the sounding lines,
+// shoreline, clipped crosshatching and inland ink. The map and markers retain
+// independent UV transforms when zooming.
+function minimapImage(ctx, w, h) {
   const rng = seededRandom(211);
-  const g = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * 0.7);
-  g.addColorStop(0, '#0d2020'); g.addColorStop(1, '#050c0e');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-  // landmass blotches
-  for (let i = 0; i < 26; i++) {
-    const x = rng() * w, y = rng() * h, r = 8 + rng() * 26;
-    const lg = ctx.createRadialGradient(x, y, 0, x, y, r);
-    lg.addColorStop(0, `rgba(28,44,36,${0.35 + rng() * 0.3})`);
-    lg.addColorStop(1, 'rgba(28,44,36,0)');
-    ctx.fillStyle = lg;
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  }
-  // sunken street grid fragments (non-euclidean: slightly skewed)
-  ctx.strokeStyle = 'rgba(80,100,88,0.28)'; ctx.lineWidth = 1.2;
-  for (let i = 0; i < 9; i++) {
-    const x = rng() * w, y = rng() * h, len = 16 + rng() * 34, a = rng() * Math.PI;
+  const water = ctx.createRadialGradient(128, 128, 10, 128, 128, 145);
+  water.addColorStop(0, COLORS.mossDark);
+  water.addColorStop(1, COLORS.abyss1);
+  ctx.fillStyle = water; ctx.fillRect(0, 0, w, h);
+  ctx.lineJoin = 'round';
+  for (const [x, y, rx, ry] of [[36, 92, 50, 89], [96, 32, 68, 39], [217, 151, 42, 95],
+    [124, 228, 74, 39], [133, 118, 35, 25], [87, 159, 11, 8], [185, 50, 14, 7]]) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rng() - .5);
     ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
-    ctx.lineTo(x + Math.cos(a + 1.9) * len * 0.5, y + Math.sin(a + 1.9) * len * 0.5);
-    ctx.stroke();
+    for (let i = 0; i < 80; i++) {
+      const a = i * Math.PI / 40;
+      const r = .78 + Math.cos(a * 5) * .1 + Math.sin(a * 7) * .09 + rng() * .15;
+      ctx.lineTo(Math.cos(a) * r * rx, Math.sin(a) * r * ry);
+    }
+    ctx.closePath();
+    for (const lw of [24, 14, 7, 3]) {
+      ctx.lineWidth = lw; ctx.strokeStyle = COLORS.accentFaint; ctx.stroke();
+      ctx.lineWidth = lw - 1.4; ctx.strokeStyle = COLORS.mossDark; ctx.stroke();
+    }
+    ctx.fillStyle = COLORS.stoneLight; ctx.fill();
+    ctx.lineWidth = 1; ctx.strokeStyle = COLORS.brass; ctx.stroke();
+    ctx.clip();
+    ctx.strokeStyle = COLORS.panel; ctx.lineWidth = .9;
+    for (let i = -rx - ry; i <= rx + ry; i += 3) {
+      ctx.beginPath(); ctx.moveTo(i - ry, ry); ctx.lineTo(i + ry, -ry); ctx.stroke();
+    }
+    ctx.fillStyle = COLORS.stoneDark;
+    for (let i = 0; i < 55; i++) {
+      const px = (rng() - .5) * rx, py = (rng() - .5) * ry;
+      ctx.fillRect(px, py, 2 + rng() * 4, 2 + rng() * 5);
+    }
+    ctx.restore();
   }
-  // ruin rings
-  for (let i = 0; i < 4; i++) {
-    const x = rng() * w, y = rng() * h;
-    ctx.strokeStyle = `rgba(111,209,139,${0.12 + rng() * 0.12})`;
-    ctx.beginPath(); ctx.arc(x, y, 6 + rng() * 14, rng(), rng() + Math.PI * 1.3); ctx.stroke();
-  }
-  // glow spots (windows of the drowned city)
-  for (let i = 0; i < 14; i++) {
-    ctx.fillStyle = `rgba(140,255,190,${0.10 + rng() * 0.2})`;
-    ctx.beginPath(); ctx.arc(rng() * w, rng() * h, 0.8 + rng() * 1.6, 0, Math.PI * 2); ctx.fill();
-  }
-  // abyss trench
-  ctx.strokeStyle = 'rgba(3,6,7,0.85)'; ctx.lineWidth = 7;
+  ctx.strokeStyle = COLORS.brass;
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(0, h * 0.72);
-  ctx.bezierCurveTo(w * 0.3, h * 0.6, w * 0.55, h * 0.9, w, h * 0.78);
-  ctx.stroke();
+  ctx.moveTo(55, 106); ctx.lineTo(112, 106); ctx.lineTo(160, 129);
+  ctx.lineTo(216, 129); ctx.moveTo(132, 119); ctx.lineTo(132, 220); ctx.stroke();
+  for (const r of [24, 18, 12]) {
+    ctx.beginPath(); ctx.arc(128, 120, r, 0, Math.PI * 2);
+    ctx.strokeStyle = COLORS.abyss0; ctx.lineWidth = 4; ctx.stroke();
+    ctx.strokeStyle = COLORS.brass; ctx.lineWidth = 1; ctx.stroke();
+  }
+  ctx.strokeStyle = COLORS.accentFaint; ctx.lineWidth = .75;
+  for (let p = 0; p < w; p += 32) {
+    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, h);
+    ctx.moveTo(0, p); ctx.lineTo(w, p); ctx.stroke();
+  }
 }
 
 function questMark(char) {
@@ -666,7 +668,12 @@ function bodyPart(path) {
     ctx.beginPath();
     path(ctx, w, h);
     ctx.closePath();
-    ctx.fillStyle = BODY_FILL;
+    const ceramic = ctx.createLinearGradient(0, 0, w, 0);
+    ceramic.addColorStop(0, '#4e6060');
+    ceramic.addColorStop(.26, BODY_FILL);
+    ceramic.addColorStop(.6, '#b0b2a1');
+    ceramic.addColorStop(1, '#485956');
+    ctx.fillStyle = ceramic;
     ctx.fill();
     ctx.strokeStyle = BODY_EDGE;
     ctx.lineWidth = 2; // half rides outside the path: the 1px inset seam between parts
@@ -676,6 +683,16 @@ function bodyPart(path) {
     g.addColorStop(1, 'rgba(0,0,0,0.22)');
     ctx.fillStyle = g;
     ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(38,36,28,.22)';
+    ctx.lineWidth = .8;
+    ctx.beginPath();
+    for (let y = -w; y < h; y += 4) {
+      ctx.moveTo(w, y); ctx.lineTo(w * .46, y + w * .58);
+    }
+    ctx.stroke();
+    ctx.restore();
   };
 }
 
@@ -752,9 +769,6 @@ function scarMark(ctx, w, h) { // one stitched slash
 }
 
 export function generateIconArt(reg) {
-  for (const [name, paint] of Object.entries(abilityPainters)) {
-    reg.make(`icon.${name}`, ICON, ICON, paint);
-  }
   for (const kind of ['cogwheel', 'puzzle', 'rows', 'save', 'tune']) {
     reg.make(`ui.${kind}`, 32, 32, uiIconPaint(kind, 'normal'));
     reg.make(`ui.${kind}.active`, 32, 32, uiIconPaint(kind, 'active'));

@@ -6,23 +6,18 @@
 <title>LovecraftUI — Icon Browser</title>
 <!-- @demo   The Icon Vault: the full 3,840-icon pack on a virtualized shelf — search by name/slug/type/tag, filter by category or sheet, walk the shelves from ONE tab stop, and click or Enter a tile for its record and a copy-ready usage snippet. Sheets stream in as the grid reaches them and are released behind it, so browsing all sixty never accumulates sixty uploads.
      @shows  VirtualList, VBox, HBox, TextField, Select, Button, EldToast, EldTooltip, IconButton, IconPalette, iconBase, glow, noGlow, RadialMenu, UINode, QuadNode, TextNode
-     @params ?freeze=1 — bit-stable snapshot boot: chrome only, the pack deliberately unloaded (see THE FROZEN SHELF below) · ?assert=1 — the in-page suite titles its own PASS count · ?torture=1 — the states walker runs on a BOUNDED shelf so the walk fits the test suite's virtual-time budget · ?shotdata=1 — the page photographs its own settled frame into a hidden #shotdata node -->
+     @params ?freeze=1 — bit-stable snapshot boot: with painted shelves · ?assert=1 — the in-page suite titles its own PASS count · ?torture=1 — the states walker runs on a BOUNDED shelf so the walk fits the test suite's virtual-time budget · ?shotdata=1 — the page photographs its own settled frame into a hidden #shotdata node -->
 
 <!-- The proof page for the optional icon pack (assets/icons). Every tile is a
      texture.clone() view windowed onto one 128px cell of a 1024x1024 sheet;
      clones share .source, so a sheet uploads once and the whole vault costs ZERO
      atlas entries. pack.trim releases the shelves the grid has scrolled past.
 
-     THE FROZEN SHELF. `--screenshot` captures at the load event and cannot be
-     made to wait for an async decode: --virtual-time-budget blacks out a WebGL
-     page (measured), and a boot that awaited the pack photographed an empty
-     frame - which is exactly how this page's first baseline came to be a blank
-     4KB PNG that the frozen-shot check then "matched" forever. So the frozen boot
-     builds the chrome SYNCHRONOUSLY and does not load the pack at all: the
-     baseline is a real, deterministic picture of the interface, the shelf notice
-     says why it is bare, and the painted art is proved by ?assert=1 (which can
-     await) and reviewed through ?shotdata=1 (which photographs itself). -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+     Wait for the decoded first two sheets on frozen boots too. -->
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
+<link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -34,6 +29,7 @@ const __consoleError = console.error.bind(console);
 console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a); };
 </script>
 <script type="module">
+import { initShowcase, displayFace } from './shared/game-ui.js';
 import {
   Eldritch, VirtualList, VBox, HBox, TextField, Select, Button, EldToast, EldTooltip,
   IconButton, IconPalette, iconBase, glow, noGlow, RadialMenu,
@@ -56,10 +52,10 @@ const TORTURE_TILES = 24;
 // the pack, and trimShelves never releases a shelf the grid is showing.
 const MAX_LIVE_SHEETS = 6;
 
-Eldritch.init(FROZEN || ASSERT
+const engine = await initShowcase(FROZEN || ASSERT
   ? { background: false, vignette: false, timerDriven: true, contextMenu: false }
-  : { contextMenu: false }); // the ground circle rides right-click
-const engine = Eldritch.engine;
+  : { contextMenu: false },
+  'drowned-vestibule', 0.74, ['fireball', 'shield']);
 window.engine = engine;
 const shadow = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
 
@@ -70,7 +66,8 @@ const place = (node, fn) => {
 
 const RAIL_W = 300;          // the rail's outer width
 const FIELD_W = RAIL_W - 36; // inside the panel frame's slice insets + padding
-const TILE = 64, PITCH = 74;
+const TILE = engine.width >= 1600 ? 80 : 64, PITCH = TILE + 10;
+const MAX_COLUMNS = 24;
 // `slot.frame` bakes its recessed socket ONE TWELFTH of the box per side (the
 // socket law in theme.js — painters keep the RAW ratio so a stretched draw scales it).
 // Whatever size the frame is DRAWN at, the art has to sit in that socket; before the
@@ -83,9 +80,9 @@ const socketRect = (box) => {
 
 // ---- the header ----
 const title = new TextNode('The Icon Vault', {
-  font: FONTS.header, size: 20, smallCaps: true, letterSpacing: 3, color: COLORS.accent, shadow,
+  font: displayFace, size: 32, color: COLORS.bone, shadow,
 });
-title.setPos(24, 16);
+title.setPos(24, 6);
 engine.layers.background.add(title);
 const countText = new TextNode('', { size: 12, color: COLORS.textMuted, shadow });
 place(countText, function () { this.setPos(engine.width - this.w - 24, 24); });
@@ -307,7 +304,7 @@ const list = new VirtualList({
     rebinds++;
     if (!node._tiles) {
       node._tiles = [];
-      for (let i = 0; i < 16; i++) {
+      for (let i = 0; i < MAX_COLUMNS; i++) {
         const slot = new UINode({ interactive: true });
         const bg = new QuadNode({ texture: engine.textures.get('slot.frame') });
         const icon = new QuadNode({ color: 0x0a0f0c });
@@ -405,7 +402,7 @@ list.on('keydown', (e) => {
 place(list, function () {
   const x = RAIL_W + 40;
   this.setRect(x, 56, Math.max(120, engine.width - x - 24), Math.max(120, engine.height - 80));
-  const want = Math.max(4, Math.min(16, Math.floor((this.w - 8) / PITCH)));
+  const want = Math.max(4, Math.min(MAX_COLUMNS, Math.floor((this.w - 8) / PITCH)));
   if (want !== perRow) { perRow = want; rebuildRows(); }
   seatCursor();
   seatColWash();
@@ -440,18 +437,13 @@ catSelect.on('change', applyFilter);
 sheetSelect.on('change', applyFilter);
 
 // ---- the pack ----
-// The frozen baseline deliberately runs WITHOUT it (see the header note); every
-// other boot loads it, and ?shotdata=1 always does, because that artifact exists
-// precisely to show the settled, painted frame a screenshot cannot reach.
 function bareShelf(reason) {
   shelfNote.setText(reason);
   shelfNote.visible = true;
   rebuildRows();
 }
 
-const packReady = (FROZEN && !SHOTDATA)
-  ? Promise.resolve(null)
-  : Eldritch.loadIconPack({ base: '../assets/icons' }).then(async (p) => {
+const packReady = Eldritch.loadIconPack({ base: '../assets/icons' }).then(async (p) => {
     pack = p;
     await p.ensure(['sheet-001', 'sheet-002']); // the vault opens on lit shelves
     catSelect.setOptions(['All categories', ...p.categories], { value: 'All categories', silent: true });
@@ -474,12 +466,6 @@ const packReady = (FROZEN && !SHOTDATA)
       + 'Restore the folder to browse all 3,840 icons.');
     return null;
   });
-
-if (FROZEN && !SHOTDATA) {
-  bareShelf('The shelf is bare in this baseline by design: the snapshot is taken at the load '
-    + 'event, which cannot wait for the pack to decode. Open the page (or ?shotdata=1) for the '
-    + 'painted vault; ?assert=1 proves the art lands.');
-}
 
 window.__vault = {
   get pack() { return pack; }, list, rail, cursor, applyFilter, select, trimShelves,

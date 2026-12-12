@@ -311,7 +311,7 @@ export class LineChart extends ChartBase {
       const step = pts.length > 1 ? plot.w / (pts.length - 1) : 0;
       ctx.strokeStyle = s.color;
       ctx.fillStyle = s.color;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 2;
       if (pts.length === 1) {
         // a single point is a POINT, not an invisible line
         const y = plot.y + plot.h - ((pts[0] - dom.min) / (dom.max - dom.min)) * plot.h;
@@ -326,6 +326,14 @@ export class LineChart extends ChartBase {
         const y = plot.y + plot.h - ((v - dom.min) / (dom.max - dom.min)) * plot.h;
         if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       });
+      ctx.stroke();
+      // Mark the latest sample so each series can be followed to its endpoint.
+      const y = plot.y + plot.h - ((pts[pts.length - 1] - dom.min) / (dom.max - dom.min)) * plot.h;
+      ctx.beginPath();
+      ctx.arc(plot.x + plot.w, y, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = COLORS.voidBlack;
+      ctx.lineWidth = 1;
       ctx.stroke();
     }
     this._art.texture.needsUpdate = true;
@@ -361,10 +369,16 @@ export class BarChart extends ChartBase {
           if (!Number.isFinite(v)) return;
           const x = plot.x + i * groupW + groupW * 0.15 + si * barW;
           const y = plot.y + plot.h - ((v - dom.min) / (dom.max - dom.min)) * plot.h;
-          ctx.globalAlpha = 0.9;
-          // negatives hang BELOW the zero line — the scale owns the mapping
-          ctx.fillRect(x, Math.min(y, zy), barW - 1, Math.max(1, Math.abs(zy - y)));
-          ctx.globalAlpha = 1;
+          const top = Math.min(y, zy), h = Math.max(1, Math.abs(zy - y));
+          ctx.fillStyle = s.color;
+          ctx.fillRect(x, top, barW - 1, h);
+          const shade = ctx.createLinearGradient(x, y, x, zy);
+          shade.addColorStop(0, 'rgba(10,18,25,0)');
+          shade.addColorStop(1, 'rgba(10,18,25,.5)');
+          ctx.fillStyle = shade;
+          ctx.fillRect(x, top, barW - 1, h);
+          ctx.fillStyle = 'rgba(255,255,236,.42)';
+          ctx.fillRect(x, y > zy ? y - 1 : y, barW - 1, 1);
         });
       });
       if (this.labels) {

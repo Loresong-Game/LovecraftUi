@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — MUD HUD</title>
-<!-- @demo   The Speaking Stones: a MUD in a window — clickable room prose in a pinned, GRIP-RESIZABLE scrollback, a command line with history, the body doll taking staged wounds, and ring/amulet fittings that refuse what they cannot wear.
+<!-- @demo   Explore the Speaking Stones through a resizable command feed, linked room prose, a travel chart and named exits. Fit rings and amulets from the satchel and bandage wounds on the body chart.
      @shows  BodyDoll, EquipmentRack, ChatBox, ItemGrid, EldContextMenu, EldNotify, EldDragDrop, ResourceBar, RadialMenu, Button, EldTooltip, UINode, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, seeded feed, horror gated) · ?assert=1 — the in-page suite titles its own PASS count -->
 
@@ -18,7 +18,9 @@
      wounds onto the doll, and `bandage l-arm` to stop the bleeding. The game owns
      every model; the widgets afford and narrate. The horror clock boots cold under
      FROZEN/ASSERT (the ambient-ticker rule); the suite stages it by hand. -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -37,6 +39,9 @@ import {
   runAudit, hitTest, COLORS, FONTS, itemData, compileMarkup,
 } from '../src/lovecraft-ui.js';
 
+import { initGame, loadGameIcons, settleGameArt, caption, heading } from './shared/game-ui.js';
+import { deskScene } from './shared/illustration.js';
+
 const params = new URLSearchParams(location.search);
 const FROZEN = params.has('freeze');
 const ASSERT = params.has('assert');
@@ -45,48 +50,30 @@ const ASSERT = params.has('assert');
 // raise a TOAST mid-census (a phantom node in the walked denominator).
 const INSTRUMENTED = FROZEN || ASSERT
   || params.has('audit') || params.has('torture') || params.has('resize');
-Eldritch.init(FROZEN || ASSERT
+const engine = await initGame(FROZEN || ASSERT
   ? { background: false, vignette: false, timerDriven: true, contextMenu: false }
   : { contextMenu: false }); // the ground circle rides right-click
-const engine = Eldritch.engine;
 
-// ---- the icon pack (optional download): the RE-SKIN idiom ----
-// `as:` points at icon ids this page ALREADY uses, so the registry re-bakes those NAMES
-// in place: every live quad follows with no page code and no atlas movement.
-// `fallback: 'none'` leaves the procedural art standing when assets/ is absent, which is
-// the shipped default - the pack is an optional download and the page must not need it.
-// Skipped under FROZEN: --screenshot captures at the load event and cannot wait for an
-// async decode, so frozen baselines run on the procedural art by necessity.
-if (!FROZEN) {
-  Eldritch.loadIcons({
-    base: '../assets/icons', fallback: 'none',
-    icons: [
-      { id: 'ico-3649', as: 'book' },
-      { id: 'ico-0210', as: 'shield' },
-      { id: 'ico-0513', as: 'sword' },
-      { id: 'ico-0489', as: 'blindinglight' },
-      { id: 'ico-0707', as: 'arrows' },
-      { id: 'ico-0307', as: 'leafs' },
-      { id: 'ico-0394', as: 'deathkiss' },
-      { id: 'ico-0017', as: 'fireball' },
-      { id: 'ico-0078', as: 'fireball2' },
-    ],
-  });
-}
+loadGameIcons([
+  'blindinglight', 'fireball', 'sword',
+  { id: 'ico-2062', as: 'bone-ring' }, { id: 'ico-2058', as: 'verdigris-ring' },
+  { id: 'ico-2064', as: 'iron-ring' },
+]);
 
 window.engine = engine;
+deskScene(engine, 'drowned-vestibule', .4);
 const shadow = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
 
 // ---- the hoard: registered goods carry their own typing data ----
-Eldritch.registerItem('ring_bone', { name: 'Bone Ring', icon: 'leafs', stackMax: 1, data: { kind: 'ring' } });
-Eldritch.registerItem('ring_verdigris', { name: 'Verdigris Ring', icon: 'shield', rarity: 'rare', stackMax: 1, data: { kind: 'ring' } });
-Eldritch.registerItem('ring_iron', { name: 'Iron Ring', icon: 'sword', stackMax: 1, data: { kind: 'ring' } });
+Eldritch.registerItem('ring_bone', { name: 'Bone Ring', icon: 'bone-ring', stackMax: 1, data: { kind: 'ring' } });
+Eldritch.registerItem('ring_verdigris', { name: 'Verdigris Ring', icon: 'verdigris-ring', rarity: 'rare', stackMax: 1, data: { kind: 'ring' } });
+Eldritch.registerItem('ring_iron', { name: 'Iron Ring', icon: 'iron-ring', stackMax: 1, data: { kind: 'ring' } });
 Eldritch.registerItem('amulet_eye', { name: 'Eye Amulet', icon: 'blindinglight', rarity: 'epic', stackMax: 1, data: { kind: 'amulet' } });
 Eldritch.registerItem('sword_ritual', { name: 'Ritual Sword', icon: 'sword', rarity: 'rare', stackMax: 1, data: { kind: 'weapon' } });
 const isKind = (k) => (id) => itemData(id).data?.kind === k;
 
 // ---- the MUD window: markup links + the pinned scrollback + command history ----
-const feed = new ChatBox({ width: 520, height: 380, markup: true, placeholder: 'speak, or command…',
+const feed = new ChatBox({ width: 520, height: 380, markup: true, placeholder: 'Enter a command, e.g. look lantern…',
   // the grip sits DIAGONALLY OPPOSITE the anchor: the feed pins top-left,
   // so the handle lives bottom-right and growth never fights the re-pin
   resizable: { corner: 'br', minW: 320, minH: 220 }, onSubmit: (v) => execute(v) });
@@ -95,7 +82,6 @@ const feed = new ChatBox({ width: 520, height: 380, markup: true, placeholder: '
 // submit here KEEPS focus — a MUD's command line is the game, and you type the next
 // command straight after the last (the TextField's own submit-without-blur contract).
 Eldritch.onKey('Enter', { down: () => feed.focusInput() });
-engine.layers.background.add(feed);
 
 const NOUNS = {
   rat: 'The rat is grey as drowned skin. It watches you back.',
@@ -181,7 +167,7 @@ engine.layers.background.add(satchel);
 rack.linkTransfer(satchel);            // shift-click a worn ring: it returns to the satchel
 satchel.linkTransfer(rack.getZone('rings')); // shift-click a bagged ring: it seeks a fitting
 
-const stripBtn = new Button('Strip All', {
+const stripBtn = new Button('Unequip all', {
   minWidth: 110,
   onClick: () => feed.log(`You shed ${rack.transferAll(satchel)} pieces.`, 'GEAR'),
 });
@@ -281,7 +267,7 @@ function paintChart() {
   g.scale(px, px);
   const cellW = MAP_W / 3, cellH = MAP_H / 3;
   const at = (r) => ({ x: r.gx * cellW + cellW / 2, y: r.gy * cellH + cellH / 2 });
-  g.strokeStyle = 'rgba(111,209,139,0.28)';           // the ways between them
+  g.strokeStyle = COLORS.brass;           // the ways between them
   g.lineWidth = 2;
   for (const [a, b] of WAYS) {
     const ra = at(ROOMS.find((r) => r.id === a)), rb = at(ROOMS.find((r) => r.id === b));
@@ -289,14 +275,19 @@ function paintChart() {
   }
   for (const room of ROOMS) {
     const p = at(room), bw = ROOM_BW, bh = ROOM_BH;
-    g.fillStyle = room.here ? 'rgba(111,209,139,0.20)' : 'rgba(12,16,14,0.9)';
-    g.fillRect(p.x - bw / 2, p.y - bh / 2, bw, bh);
-    g.strokeStyle = room.here ? '#6fd18b' : (room.unknown ? 'rgba(120,132,124,0.4)' : 'rgba(92,103,94,0.7)');
+    const face = g.createLinearGradient(p.x, p.y - bh / 2, p.x, p.y + bh / 2);
+    face.addColorStop(0, room.here ? '#26574f' : COLORS.stoneMid);
+    face.addColorStop(1, room.here ? '#123333' : COLORS.abyss0);
+    g.fillStyle = face;
+    g.beginPath();
+    g.roundRect(p.x - bw / 2, p.y - bh / 2, bw, bh, 5);
+    g.fill();
+    g.strokeStyle = room.here ? COLORS.accent : (room.unknown ? COLORS.borderLight : COLORS.brass);
     g.lineWidth = room.here ? 2 : 1;
     if (room.unknown) g.setLineDash([3, 3]);
-    g.strokeRect(p.x - bw / 2, p.y - bh / 2, bw, bh);
+    g.stroke();
     g.setLineDash([]);
-    g.fillStyle = room.here ? '#cfe9d6' : (room.unknown ? '#6d786f' : '#9fb0a4');
+    g.fillStyle = room.here ? COLORS.textBright : (room.unknown ? COLORS.textFaint : COLORS.bone);
     g.font = MAP_FONT;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -341,6 +332,7 @@ function travelTo(id) {
   here.here = false;
   room.here = true;
   paintChart();
+  exitsLine.setText(nearbyRooms());
   say(`You walk to {b}${room.label}{/}.`, 'MOVE');
 }
 
@@ -368,39 +360,49 @@ engine.bus.on('pointerdown', (e) => {
   ground.toggle(e.x, e.y);
 });
 
-const exitsLine = new TextNode('Ways out: north, west, east.', {
+function nearbyRooms() {
+  const here = ROOMS.find(r => r.here);
+  const neighbors = WAYS.filter(edge => edge.includes(here.id))
+    .map(edge => ROOMS.find(r => r.id === edge.find(id => id !== here.id)))
+    .map(r => r.unknown ? 'Unexplored passage' : r.label);
+  return 'Exits  ·  ' + neighbors.join('  /  ');
+}
+const exitsLine = new TextNode(nearbyRooms(), {
   size: 11, color: COLORS.textMuted, shadow: { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 },
 });
 engine.layers.background.add(exitsLine);
 
+const title = heading('The Speaking Stones');
+const gearTitle = caption('Equipment'), bagTitle = caption('Satchel'), woundsTitle = caption('Wounds');
+const vigorTitle = caption('Vigor'), mindTitle = caption('Sanity');
+engine.layers.background.add(title, gearTitle, bagTitle, woundsTitle, vigorTitle, mindTitle);
 const hud = new UINode({ name: 'mud-chrome' });
 engine.layers.background.add(hud);
+// A reader can widen the scrollback into the equipment column and still reach its grip.
+engine.layers.background.add(feed);
 hud.onLayout = function () {
   const W = engine.width, H = engine.height;
-  vitals.setPos(16, 12);
-  const colX = W - body.w - rack.w - 32; // the worn column: rack, satchel, strip aligned
-  // The feed's HEIGHT is a lane budget too, not just its width. The chart sits under
-  // it, and at 1264x665 a fixed 380 feed plus a 186 chart plus the taskbar band needs
-  // 742px of a 665px frame - the two ran 39px into each other (one overlap violation,
-  // measured). Both now derive from what the frame actually has.
-  const chartY = Math.max(220, H - 74 - 16 - chart.h);
+  const margin = Math.max(24, Math.round((W - 1480) / 2));
+  const bodyX = W - margin - body.w, gearX = bodyX - rack.w - 20;
+  const chartY = H - chart.h - 64;
+  title.setPos(margin, 18);
+  vitals.setPos(gearX, 43);
+  vigorTitle.setPos(vitals.x, 19);
+  mindTitle.setPos(vitals.x + vitals.chips[0].w + 8, 19);
   if (!feed.userPlaced) {
-    const fw = Math.max(320, Math.min(520, colX - 32));
-    const fh = Math.max(200, chartY - 80);
-    if (feed.w !== fw || feed.h !== fh) feed.setSize(fw, fh);
+    const width = Math.max(320, Math.min(820, gearX - margin - 32));
+    feed.setSize(width, Math.max(200, chartY - 108));
   }
-  // THE FREEDOM LAW: no element budgets the grip — a
-  // grown feed may cover the worn column and the chart if the player wants it
-  // there. The only ceiling is ResizeGrip's own: the drag handle stays within
-  // the visible screen. (The lane GLUE above is boot auto-layout only — it
-  // stands down forever at the grip's first claim.)
-  feed.setPos(16, 64);
-  body.setPos(W - body.w - 16, 64);
-  rack.setPos(colX, 64);
-  satchel.setPos(colX, 64 + rack.h + 12);
-  stripBtn.setPos(colX, 64 + rack.h + 12 + satchel.h + 10);
-  chart.setPos(16, chartY);
-  exitsLine.setPos(16, chartY + chart.h + 6);
+  feed.setPos(margin, 82);
+  chart.setPos(margin, chartY);
+  exitsLine.setPos(margin, chart.y + chart.h + 8);
+  gearTitle.setPos(gearX, 96);
+  woundsTitle.setPos(bodyX, 96);
+  rack.setPos(gearX, 125);
+  body.setPos(bodyX, 125);
+  bagTitle.setPos(gearX, rack.y + rack.h + 14);
+  satchel.setPos(gearX, bagTitle.y + bagTitle.h + 6);
+  stripBtn.setPos(gearX, satchel.y + satchel.h + 12);
 };
 
 // ---- ?assert=1: the in-page kit suite ----
@@ -569,7 +571,8 @@ if (ASSERT) {
     document.title = `MUDHUD ASSERT ${fails === 0 ? 'PASS' : 'FAIL'} ${results.length - fails}/${results.length}`;
   }, 1200);
 } else {
-  setTimeout(() => {
+  setTimeout(async () => {
+    if (FROZEN) await settleGameArt(engine);
     document.title = window.__errs.length
       ? 'FAIL ' + String(window.__errs[0]).slice(0, 80)
       : 'MUDHUD READY';

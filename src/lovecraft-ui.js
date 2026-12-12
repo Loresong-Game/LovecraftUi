@@ -159,7 +159,11 @@ export const Eldritch = {
   // before constructing users of the icon — nodes that already drew it keep old pixels.
   registerIcon(name, painter) {
     _customIcons.set(name, painter);
-    if (this.engine) bakeCustomIcon(this.engine, name);
+    if (this.engine) {
+      bakeCustomIcon(this.engine, name);
+      // A decoded sheet may arrive after the UI went idle.
+      this.engine.requestRender();
+    }
     return this;
   },
 

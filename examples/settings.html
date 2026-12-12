@@ -13,7 +13,10 @@
      detection, Apply/Revert with a confirm popup, and localStorage persistence.
      Fully operable without a mouse (Tab / arrows / Enter). The suite cleans the
      persistence key after itself: one run must never leak state into the next. -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
+<link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -25,7 +28,7 @@ const __consoleError = console.error.bind(console);
 console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a); };
 </script>
 <script type="module">
-import * as THREE from 'three';
+import { initShowcase } from './shared/game-ui.js';
 import {
   Eldritch, EldWindow, EldPopup, EldToast, EldEvents,
   Button, Slider, ToggleLabel, RadioLabel, Select, KeybindField, Tabs,
@@ -35,125 +38,11 @@ import {
 const params = new URLSearchParams(location.search);
 const FROZEN = params.has('freeze');
 const ASSERT = params.has('assert');
-Eldritch.init(FROZEN || ASSERT
+const engine = await initShowcase(FROZEN || ASSERT
   ? { background: false, vignette: false, timerDriven: true, contextMenu: false }
-  : { contextMenu: false }); // the ground circle rides right-click
-const engine = Eldritch.engine;
+  : { contextMenu: false },
+  'archive', 0.12);
 window.engine = engine;
-
-// ---- the keeper's cabin: ONE page-owned canvas, registry-free ----
-// A settings screen is a panel a player opens over a game. This one was a 560x460
-// window pinned to (60, 40) with two thirds of the frame left black beside it. The
-// window is unchanged inside; it is now centred, and it is over something.
-const cabin = new UINode({ name: 'keepers-cabin' });
-const kCanvas = document.createElement('canvas');
-const kTex = new THREE.CanvasTexture(kCanvas);
-kTex.colorSpace = THREE.SRGBColorSpace;
-kTex.minFilter = THREE.LinearFilter;
-kTex.magFilter = THREE.LinearFilter;
-kTex.generateMipmaps = false;
-const kQuad = new QuadNode({ texture: kTex });
-cabin.add(kQuad);
-engine.layers.background.add(cabin);
-cabin.on('dispose', () => kTex.dispose());
-const srnd = (n) => { let s = n; return () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff; };
-
-function paintCabin() {
-  const W = Math.max(2, Math.round(engine.width)), H = Math.max(2, Math.round(engine.height));
-  if (kCanvas.width !== W || kCanvas.height !== H) { kCanvas.width = W; kCanvas.height = H; }
-  const ctx = kCanvas.getContext('2d');
-  ctx.fillStyle = '#0a0c0d';
-  ctx.fillRect(0, 0, W, H);
-
-  // planked bulkhead: vertical boards, flat value, one lit edge each
-  const r = srnd(6113);
-  for (let x = -30; x < W; x += 96) {
-    ctx.fillStyle = `rgba(22,26,27,${0.86 + r() * 0.14})`;
-    ctx.fillRect(x, 0, 96, H);
-    ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(x + 1.5, 0); ctx.lineTo(x + 1.5, H); ctx.stroke();
-    ctx.strokeStyle = 'rgba(84,96,98,0.08)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(x + 4.5, 0); ctx.lineTo(x + 4.5, H); ctx.stroke();
-  }
-  // two ribs crossing the bulkhead
-  for (const y of [Math.round(H * 0.16), Math.round(H * 0.79)]) {
-    ctx.fillStyle = 'rgba(0,0,0,0.42)';
-    ctx.fillRect(0, y, W, 26);
-    ctx.strokeStyle = 'rgba(92,104,104,0.10)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(W, y + 0.5); ctx.stroke();
-  }
-
-  // the porthole, upper left, with the night sea past it
-  const px = Math.round(W * 0.115), py = Math.round(H * 0.42), pr = Math.round(Math.min(W, H) * 0.085);
-  ctx.save();
-  ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.clip();
-  ctx.fillStyle = '#060d12';
-  ctx.fillRect(px - pr, py - pr, pr * 2, pr * 2);
-  ctx.fillStyle = 'rgba(96,150,160,0.06)';
-  ctx.fillRect(px - pr, py + pr * 0.15, pr * 2, pr);
-  ctx.strokeStyle = 'rgba(150,190,196,0.10)'; ctx.lineWidth = 1;
-  const sw = srnd(2203);
-  for (let i = 0; i < 10; i++) {
-    const y = py + pr * 0.15 + sw() * pr * 0.85;
-    ctx.beginPath(); ctx.moveTo(px - pr, y); ctx.lineTo(px - pr + sw() * pr * 1.6, y); ctx.stroke();
-  }
-  ctx.restore();
-  ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 12;
-  ctx.beginPath(); ctx.arc(px, py, pr + 3, 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = 'rgba(148,132,84,0.20)'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.stroke();
-  for (let i = 0; i < 6; i++) {                       // the ring's bolts
-    const a = (i / 6) * Math.PI * 2 + 0.4;
-    ctx.fillStyle = 'rgba(148,132,84,0.22)';
-    ctx.beginPath(); ctx.arc(px + Math.cos(a) * (pr + 4), py + Math.sin(a) * (pr + 4), 2.4, 0, Math.PI * 2); ctx.fill();
-  }
-
-  // a chart pinned to the bulkhead, lower right, curling at one corner
-  const cx0 = Math.round(W * 0.83), cy0 = Math.round(H * 0.30), cw0 = Math.round(W * 0.12), chh = Math.round(H * 0.30);
-  ctx.save();
-  ctx.translate(cx0, cy0);
-  ctx.rotate(-0.035);
-  ctx.fillStyle = 'rgba(0,0,0,0.45)';
-  ctx.fillRect(4, 5, cw0, chh);
-  ctx.fillStyle = 'rgba(56,54,44,0.40)';
-  ctx.fillRect(0, 0, cw0, chh);
-  ctx.strokeStyle = 'rgba(140,132,110,0.11)'; ctx.lineWidth = 1;
-  const ch = srnd(9311);
-  ctx.beginPath();
-  for (let i = 0; i <= 9; i++) {                      // a coastline across the chart
-    const x = (i * cw0) / 9, y = chh * (0.30 + ch() * 0.42);
-    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-  }
-  ctx.stroke();
-  for (let i = 1; i < 5; i++) {
-    const y = (i * chh) / 5;
-    ctx.beginPath(); ctx.moveTo(6, y); ctx.lineTo(cw0 - 6, y); ctx.stroke();
-  }
-  ctx.restore();
-
-  // The cabin's one light, hung CLEAR of the centred panel - at W*0.50 the lamp itself
-  // was behind the settings window and only its pool ever reached the viewer.
-  const lx = Math.round(W * 0.20), ly = Math.round(H * 0.055);
-  ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(lx, 0); ctx.lineTo(lx, ly); ctx.stroke();
-  ctx.fillStyle = 'rgba(148,132,84,0.24)';
-  ctx.beginPath();
-  ctx.moveTo(lx - 20, ly + 18); ctx.lineTo(lx + 20, ly + 18); ctx.lineTo(lx + 9, ly); ctx.lineTo(lx - 9, ly);
-  ctx.closePath(); ctx.fill();
-  const pool = ctx.createRadialGradient(lx, ly + 20, 12, lx, ly + 20, Math.max(W, H) * 0.70);
-  pool.addColorStop(0, 'rgba(238,214,124,0.15)');
-  pool.addColorStop(0.42, 'rgba(238,214,124,0.045)');
-  pool.addColorStop(1, 'rgba(238,214,124,0)');
-  ctx.fillStyle = pool;
-  ctx.fillRect(0, 0, W, H);
-
-  kTex.needsUpdate = true;
-}
-// ZERO-SIZED wrapper: a sized full-screen node overlaps every sibling in the census.
-cabin.onLayout = function () {
-  kQuad.setRect(0, 0, Math.round(engine.width), Math.round(engine.height));
-  paintCabin();
-};
 
 // the panel is CENTRED, the way a game opens its settings over whatever it was showing
 // sized to its CONTENT (four form rows and a tab strip), not to the frame - a panel
@@ -258,15 +147,25 @@ const win = EldWindow.create({
         { id: 'audio', label: 'Audio', icon: 'cogwheel', build: (p) => {
           // form rows: one label column, one height lane — the hand-rolled
           // `setPos(150, y - 6)` arithmetic this page used to carry is gone.
-          const form = new Form({ labelWidth: 140 });
-          form.row('Master', controls.master = new Slider({ value: draft.master, width: 220, onChange: (v) => { draft.master = v; markDirty(); } }));
-          form.row('Chants', controls.chants = new Slider({ value: draft.chants, width: 220, onChange: (v) => { draft.chants = v; markDirty(); } }));
+          const form = new Form({ labelWidth: 120, rowHeight: 42, gap: 14 });
+          for (const [id, label] of [['master', 'Master volume'], ['chants', 'Chants']]) {
+            const row = new HBox({ gap: 12, align: 'center' });
+            const slider = controls[id] = new Slider({
+              value: draft[id], width: 202, onChange: v => { draft[id] = v; markDirty(); },
+            });
+            const level = new TextNode('', { size: 15, weight: 'bold', color: COLORS.accent });
+            const layout = slider.onLayout.bind(slider);
+            // The same layout pass covers dragging, keyboard steps and silent reverts.
+            slider.onLayout = () => { layout(); level.setText(slider.value + '%'); };
+            row.add(slider, level);
+            form.row(label, row);
+          }
           form.row('', controls.drone = new ToggleLabel('Ambient abyssal drone', { checked: draft.drone, onChange: (v) => { draft.drone = v; markDirty(); } }));
           form.row('', controls.whispers = new ToggleLabel('Voices of the choir', { checked: draft.whispers, onChange: (v) => { draft.whispers = v; markDirty(); } }));
-          form.setPos(4, 8); p.add(form);
+          form.setPos(16, 18); p.add(form);
         } },
         { id: 'controls', label: 'Controls', icon: 'rows', build: (p) => {
-          const form = new Form({ labelWidth: 140 });
+          const form = new Form({ labelWidth: 120, rowHeight: 42, gap: 14 });
           for (const id of BINDS) {
             form.row(BIND_LABELS[id], controls[id] = new KeybindField({
               value: draft[id], width: 190,
@@ -283,15 +182,15 @@ const win = EldWindow.create({
             new RadioLabel('set-move', 'Arrow Keys', { checked: draft.movement === 'arrows', value: 'arrows', onChange: (v) => { if (v) { draft.movement = 'arrows'; markDirty(); } } }),
           );
           form.row('Movement', radios);
-          form.setPos(4, 8); p.add(form);
+          form.setPos(16, 18); p.add(form);
         } },
         { id: 'display', label: 'Display', icon: 'tune', build: (p) => {
-          const form = new Form({ labelWidth: 140 });
+          const form = new Form({ labelWidth: 120, rowHeight: 42, gap: 14 });
           form.row('Fidelity', controls.quality = new Select({
             options: ['Candlelight', 'Balanced', 'Full Madness'], value: draft.quality, width: 200,
             onChange: (v) => { draft.quality = v; markDirty(); },
           }));
-          form.setPos(4, 8); p.add(form);
+          form.setPos(16, 18); p.add(form);
           // the effect switches ride a CheckList: the picker sizes itself, and the
           // form is measured before the first frame so the list can sit beneath it
           form.onLayout();
@@ -307,7 +206,7 @@ const win = EldWindow.create({
               markDirty();
             },
           });
-          controls.effects.setPos(4, 8 + form.h + 12); p.add(controls.effects);
+          controls.effects.setPos(16, 18 + form.h + 12); p.add(controls.effects);
         } },
       ],
     });

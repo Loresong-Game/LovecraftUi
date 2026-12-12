@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Game HUD</title>
-<!-- @demo   The 1.0 flagship: a complete combat HUD, fought in a drowned hall of cyclopean masonry with the tide standing on its floor.
-     @shows  UnitFrame, ActionBar, Globe, CastBar, Minimap, QuestTracker, ChatBox, ProgressBar, FloatText, EldToast, EldDragDrop, RadialMenu, UINode, QuadNode
+<!-- @demo   Fight the Star-Spawn in the Drowned Hall. The target frame sits above the creature, with its cast beside the six rites and the player’s vitality and sanity at either end.
+     @shows  UnitFrame, ActionBar, Globe, CastBar, Minimap, QuestTracker, ChatBox, ProgressBar, FloatText, EldToast, EldDragDrop, RadialMenu, UINode, QuadNode, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, the world holds its breath) · ?assert=1 — the in-page suite titles its own PASS count · ?torture=1 / ?audit=1 / ?resize=1 — the world tick parks for every census -->
 
 <!-- The 1.0 flagship (the page builds its first gated suite): a complete combat
@@ -16,7 +16,9 @@
      world tick is RANDOM by design and boots cold under FROZEN/ASSERT (the ambient
      ticker rule at its loudest) — the suite drives the page's own combat verbs with
      fixed numbers instead. -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -28,13 +30,15 @@ const __consoleError = console.error.bind(console);
 console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a); };
 </script>
 <script type="module">
-import * as THREE from 'three';
 import {
   Eldritch, EldDragDrop, EldToast, EldEvents,
   UnitFrame, ActionBar, Globe, CastBar, Minimap, QuestTracker, ChatBox,
-  ProgressBar, FloatText, RadialMenu, UINode, TextNode, QuadNode,
+  ProgressBar, FloatText, RadialMenu, UINode, TextNode, QuadNode, ImageNode,
   runAudit, hitTest, COLORS, FONTS,
 } from '../src/lovecraft-ui.js';
+
+import { initGame, loadGameIcons, settleGameArt, caption, heading } from './shared/game-ui.js';
+import { portraitPrint, drawPrint, scenePrint } from './shared/illustration.js';
 
 const params = new URLSearchParams(location.search);
 const FROZEN = params.has('freeze');
@@ -42,15 +46,16 @@ const ASSERT = params.has('assert');
 // INSTRUMENTED (the arcade/meters idiom): every census boot reads a RESTING hall.
 const INSTRUMENTED = FROZEN || ASSERT
   || params.has('audit') || params.has('torture') || params.has('resize');
-Eldritch.init(FROZEN || ASSERT
+const engine = await initGame(FROZEN || ASSERT
   ? { background: false, vignette: false, timerDriven: true, contextMenu: false }
   // vignette:false LIVE too (the STYLE §8 HUD exception):
   // the engine vignette is the TOPMOST layer and dimmed the corner chrome — the
   // minimap sat under its darkest band. paintHall bakes the falloff into the
   // WORLD canvas instead, so the mood stays and the stone reads full-bright.
   : { contextMenu: false, vignette: false }); // the ground circle rides right-click
-const engine = Eldritch.engine;
 window.engine = engine;
+portraitPrint(engine, 'portrait.player', 'investigator', .51, .40, .77);
+portraitPrint(engine, 'portrait.target', 'drowned-hall', .50, .39, .26);
 const layer = engine.layers.background;
 
 // ---- the drowned hall: ONE page-owned canvas, painted on resize ----
@@ -58,21 +63,27 @@ const layer = engine.layers.background;
 // it sits over, and this one had none: the whole centre of the frame was nothing.
 const hall = new UINode({ name: 'drowned-hall' });
 const bdCanvas = document.createElement('canvas');
-const bdTex = new THREE.CanvasTexture(bdCanvas);
-bdTex.colorSpace = THREE.SRGBColorSpace;
-bdTex.minFilter = THREE.LinearFilter;
-bdTex.magFilter = THREE.LinearFilter;
-bdTex.generateMipmaps = false;
-const bdQuad = new QuadNode({ texture: bdTex });
+const bdQuad = new ImageNode({ canvas: bdCanvas });
 hall.add(bdQuad);
 layer.add(hall);
-hall.on('dispose', () => bdTex.dispose());
 const srnd = (n) => { let s = n; return () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff; };
 
+const occupiedHall = scenePrint(hall, 'drowned-hall');
+const emptyHall = scenePrint(hall, 'empty-hall');
+let lastHallImage, lastHallAlive;
 function paintHall() {
   const W = Math.max(2, Math.round(engine.width)), H = Math.max(2, Math.round(engine.height));
-  if (bdCanvas.width !== W || bdCanvas.height !== H) { bdCanvas.width = W; bdCanvas.height = H; }
+  const print = state.target.alive ? occupiedHall : emptyHall;
+  if (bdCanvas.width === W && bdCanvas.height === H && lastHallImage === print.image && lastHallAlive === state.target.alive) return;
+  bdCanvas.width = W; bdCanvas.height = H;
+  lastHallImage = print.image;
+  lastHallAlive = state.target.alive;
   const ctx = bdCanvas.getContext('2d');
+  if (print.image) {
+    drawPrint(ctx, print.image, W, H);
+    bdQuad.refresh();
+    return;
+  }
   const cx = W / 2, floorY = Math.round(H * 0.72);
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = '#05090c';
@@ -144,6 +155,13 @@ function paintHall() {
     ctx.fillStyle = `rgba(150,220,180,${0.03 + r() * 0.07})`;
     ctx.beginPath(); ctx.arc(x, y, 0.8 + r() * 1.6, 0, Math.PI * 2); ctx.fill();
   }
+  if (state.target.alive) {
+    const height = Math.round(H * .29);
+    ctx.save();
+    ctx.shadowColor = '#88aa82'; ctx.shadowBlur = 18;
+    ctx.drawImage(engine.textures.get('portrait.target').image, cx - height / 2, floorY - height, height, height);
+    ctx.restore();
+  }
   // the vignette lives IN the world (the minimap and the
  // corner controls read dimmer than the demo's). The engine's vignette layer
   // paints over EVERYTHING including HUD chrome, and this page parks its whole
@@ -156,7 +174,7 @@ function paintHall() {
   worldVg.addColorStop(1, 'rgba(1,3,2,0.5)');
   ctx.fillStyle = worldVg;
   ctx.fillRect(0, 0, W, H);
-  bdTex.needsUpdate = true;
+  bdQuad.refresh();
 }
 // zero-sized wrapper: a full-screen node beside the HUD siblings overlaps every one
 hall.onLayout = function () {
@@ -243,7 +261,7 @@ const map = new Minimap({ zone: "R'lyeh Depths", zoneLevel: 'Contested' });
 map.addMarker('enemy', 62, 38);
 map.addMarker('quest-exclaim', 30, 64);
 const quests = new QuestTracker({
-  header: 'Obligations', width: 250,
+  header: 'Quest tracker', width: 250,
   quests: [{ title: "Dagon's Bane", objectives: [{ progress: '0/5', text: 'Slay the deep brood', done: false }] }],
 });
 const broodQuest = quests.questNodes[0].id;
@@ -251,7 +269,7 @@ const broodQuest = quests.questNodes[0].id;
 // ---- chat: the ChatBox widget (EventLog + TextField + history recall, one node) ----
 // 170 -> 230 @(the default text boxes ran too small to use;
 // with the wrap law live the taller box shows ~9 lines instead of ~6)
-const chat = new ChatBox({ width: 300, height: 230, placeholder: 'Speak into the dark…',
+const chat = new ChatBox({ width: 300, height: 230, placeholder: 'Enter to chat…',
   resizable: { corner: 'tr' }, // bottom-left-anchored chat grows up-right
   // send hands the keyboard BACK (the second half of the Enter loop below): after a
   // line goes out you are playing again, hotkeys live, and the next Enter re-opens
@@ -310,6 +328,10 @@ const floats = new FloatText({ pool: 24 });
 // half-settled beat: chat chrome one width, chat children another.
 const hud = new UINode({ name: 'hud-root' });
 layer.add(hud);
+const hallTitle = heading('The Drowned Hall');
+const chatTitle = caption('Chat & combat log');
+const ritesHint = caption('Rites  ·  1–6 to invoke');
+layer.add(hallTitle, chatTitle, ritesHint);
 layer.add(player, target, vitality, sanity, cast, bar, map, quests, chat, xpBar, xpText, floats);
 
 // ---- HUD layout (glued to the engine size, above the taskbar strip). The chat's
@@ -322,10 +344,11 @@ hud.onLayout = function () {
   // The xp sliver rides ABOVE the taskbar strip. It used to sit at H - 66 with a
   // segmented bar ~14 tall, so the strip ate its bottom edge in every screenshot -
   // clear the strip by its own height plus the bar, not by a guessed constant.
-  const xpY = H - 50 - xpBar.h - 14;
+  const xpY = H - xpBar.h - 18;
   const bottom = xpY - 24;          // everything else stacks above the xp row
-  player.setPos(16, 12);
-  target.setPos(16 + player.w + 24, 12);
+  hallTitle.setPos(26, 16);
+  player.setPos(24, hallTitle.y + hallTitle.h + 14);
+  target.setPos(Math.round((W - target.w) / 2), 22);
   map.setPos(W - map.w - 16, 12);
   quests.setPos(W - quests.w - 16, 12 + 250);
   bar.setPos(Math.round((W - bar.w) / 2), bottom - bar.h);
@@ -343,6 +366,9 @@ hud.onLayout = function () {
   // within the visible screen. (The lane GLUE above is boot auto-layout only —
   // it stands down forever at the grip's first claim.)
   chat.setPos(16, bottom - chat.h);
+  chatTitle.setPos(chat.x + 4, chat.y - chatTitle.h - 5);
+  ritesHint.visible = !cast.visible;
+  ritesHint.setPos(Math.round((W - ritesHint.w) / 2), bar.y - ritesHint.h - 8);
   xpBar.setPos(Math.round((W - xpBar.w) / 2), xpY);
   xpText.setPos(Math.round((W - xpText.w) / 2), xpY - 15);
   floats.setRect(0, 0, W, H);
@@ -359,6 +385,7 @@ function hitTarget(amount, crit) {
 
 function slay() {
   state.target.alive = false;
+  hall.invalidateLayout();
   const wasDone = state.broodSlain >= 5;
   state.broodSlain = Math.min(5, state.broodSlain + 1);
   quests.updateObjective(broodQuest, 0, { progress: `${state.broodSlain}/5`, done: state.broodSlain >= 5 });
@@ -377,6 +404,7 @@ function slay() {
   gainXp(420);
   setTimeout(() => {
     state.target.alive = true;
+    hall.invalidateLayout();
     state.target.hp = state.target.hpMax;
     target.setHealth(state.target.hp, state.target.hpMax);
     EldEvents.log('Another shape coalesces in the dark…', 'COMBAT');
@@ -448,41 +476,27 @@ cast.on('castinterrupt', () => EldEvents.log('The summoning is interrupted!', 'C
 cast.on('castcomplete', () => hitTarget(600, true));
 
 paintXp();
-// live lines carry wall-clock stamps; FROZEN seeds a fixed one (the baseline rule)
-if (FROZEN) chat.scrollback.append('[--:--:--]', 'SYSTEM', 'First night in R\'lyeh.');
-else EldEvents.log('First night in R\'lyeh.', 'SYSTEM');
+// Give the log some context before the first combat tick.
+for (const [kind, message] of [
+  ['SYSTEM', "First night in R'lyeh."],
+  ['QUEST', 'Dagon’s Bane added to the tracker.'],
+  ['COMBAT', 'The Star-Spawn rises from the water.'],
+]) {
+  if (FROZEN) chat.scrollback.append('[--:--:--]', kind, message);
+  else EldEvents.log(message, kind);
+}
 // the globes slosh on engine time through their OWN frame hooks — under FROZEN the
 // liquid holds still at t=0 (a bit-stable baseline cannot ride a shader clock)
 if (FROZEN) {
   for (const g of [vitality, sanity]) { g.setFrameHook(null); g.orb.tick(0); }
 }
 
-// ---- the icon pack: the RE-SKIN idiom ----
-// `as:` points at the rite ids this page ALREADY uses, so the registry re-bakes
-// those exact names in place: the hotbar quads follow on their own (no slot
-// re-creation, no keybind re-set), the atlas budget never moves, and the
-// Lovecraftian tooltip lore stays attached to the same ids. `fallback: 'none'`
-// means a deleted assets/ folder simply leaves the procedural rites standing.
-//
-// This runs on the live, ?assert=1, ?audit=1 and ?torture=1 boots — everything
-// EXCEPT the frozen snapshot. That exclusion is mechanical, not a preference:
-// `--screenshot` captures at the load event and cannot be made to wait for an
-// async decode (--virtual-time-budget blacks out WebGL, measured), so a frozen
-// boot that awaited the pack would photograph an empty frame. The snapshot
-// therefore pins the procedural baseline and the assert suite below proves the
-// painted art actually lands.
+// Rites retain their game ids while the painted faces load in place.
 const PACK_RITES = [
-  { id: 'ico-0017', as: 'fireball' },      // Ember Bloom over Balefire
-  { id: 'ico-0210', as: 'shield' },        // Iron Bulwark over the Elder Ward
-  { id: 'ico-0513', as: 'sword' },         // Ironbound Longsword over the Ritual Blade
-  { id: 'ico-0707', as: 'arrows' },        // Bonecast Shortbow
-  { id: 'ico-0489', as: 'blindinglight' }, // Aetheric Eye
-  { id: 'ico-1921', as: 'leafs' },
-      { id: 'ico-0394', as: 'deathkiss' },         // Vital Vial
+  'fireball', 'shield', 'sword', 'arrows', 'blindinglight',
+  { id: 'ico-1921', as: 'leafs' }, 'deathkiss', 'fireball2',
 ];
-const packReady = FROZEN
-  ? Promise.resolve({ registered: [], missing: ['(frozen: procedural baseline)'] })
-  : Eldritch.loadIcons({ base: '../assets/icons', fallback: 'none', icons: PACK_RITES });
+const packReady = loadGameIcons(PACK_RITES);
 
 // ---- ?assert=1: the flagship's first suite (the combat verbs with fixed
 // numbers; the random world tick stays cold) ----
@@ -637,7 +651,8 @@ if (ASSERT) {
     document.title = `GAMEHUD ASSERT ${fails === 0 ? 'PASS' : 'FAIL'} ${results.length - fails}/${results.length}`;
   })();
 } else {
-  setTimeout(() => {
+  setTimeout(async () => {
+    if (FROZEN) await settleGameArt(engine);
     document.title = window.__errs.length
       ? 'FAIL ' + String(window.__errs[0]).slice(0, 80)
       : 'GAMEHUD READY';

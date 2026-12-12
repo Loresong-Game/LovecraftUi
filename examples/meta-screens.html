@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Meta Screens</title>
 <!-- @demo   Thresholds: the full first-and-last-five-minutes flow — title menu, saves, difficulty, pause, level select, credits — at the top of a drowned harbour stair.
-     @shows  MenuScreen, MenuList, TitleCard, SaveSlotList, LevelSelectGrid, CreditsScroller, RadialMenu, EldWindow, EldPopup, EldToast, Button, TextNode, UINode, QuadNode
+     @shows  MenuScreen, MenuList, TitleCard, SaveSlotList, LevelSelectGrid, CreditsScroller, RadialMenu, EldWindow, EldPopup, EldToast, Button, TextNode, UINode, QuadNode, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, no boot card) · ?assert=1 — the in-page suite titles its own PASS count -->
 
 <!-- the proof page (the design requirement's proof at size): one state machine walks
@@ -17,7 +17,10 @@
      (Escape or the button skips). SEQUENCED THE BOOT: the card resolves BEFORE
      the menu mounts (they used to mount together and overlap during the fade — the
      census's catalogued 1024 echo); FROZEN/ASSERT skip the card entirely. -->
-<style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060a}</style>
+<link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="shared/game.css">
+<link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
 </head>
 <body>
@@ -29,11 +32,12 @@ const __consoleError = console.error.bind(console);
 console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a); };
 </script>
 <script type="module">
-import * as THREE from 'three';
+import { loadPlate } from './shared/illustration.js';
+import { initShowcase } from './shared/game-ui.js';
 import {
   Eldritch, EldWindow, EldPopup, EldToast, EldTooltip,
   MenuScreen, MenuList, TitleCard, SaveSlotList, LevelSelectGrid, CreditsScroller,
-  RadialMenu, Button, IconButton, UINode, QuadNode, TextNode,
+  RadialMenu, Button, IconButton, ImageNode, UINode, QuadNode, TextNode,
   runAudit, hitTest, COLORS, FONTS,
 } from '../src/lovecraft-ui.js';
 
@@ -44,225 +48,42 @@ const ASSERT = params.has('assert');
 // ?resize=1 are wired inside Eldritch.init - a page never sees them go by.
 const INSTRUMENTED = FROZEN || ASSERT
   || params.has('audit') || params.has('torture') || params.has('resize');
-Eldritch.init(FROZEN || ASSERT
+const engine = await initShowcase(FROZEN || ASSERT
   ? { background: false, vignette: false, timerDriven: true, contextMenu: false }
-  : { contextMenu: false }); // the ground circle rides right-click
-const engine = Eldritch.engine;
-
-// ---- the icon pack (optional download): the RE-SKIN idiom ----
-// `as:` points at icon ids this page ALREADY uses, so the registry re-bakes those NAMES
-// in place: every live quad follows with no page code and no atlas movement.
-// `fallback: 'none'` leaves the procedural art standing when assets/ is absent, which is
-// the shipped default - the pack is an optional download and the page must not need it.
-// Skipped under FROZEN: --screenshot captures at the load event and cannot wait for an
-// async decode, so frozen baselines run on the procedural art by necessity.
-if (!FROZEN) {
-  Eldritch.loadIcons({
-    base: '../assets/icons', fallback: 'none',
-    icons: [
-      { id: 'ico-3649', as: 'book' },
-      { id: 'ico-0210', as: 'shield' },
-      { id: 'ico-0513', as: 'sword' },
-      { id: 'ico-0489', as: 'blindinglight' },
-      { id: 'ico-0707', as: 'arrows' },
-      { id: 'ico-0307', as: 'leafs' },
-      { id: 'ico-0394', as: 'deathkiss' },
-      { id: 'ico-0017', as: 'fireball' },
-      { id: 'ico-0078', as: 'fireball2' },
-    ],
-  });
-}
-
+  : { contextMenu: false },
+  'foreshore', 0.04, ['book']);
 window.engine = engine;
 
 const shadow = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
 
-// ---- the drowned harbour: ONE page-owned canvas, registry-free ----
-// A title screen is judged against what it stands over, and this one stood over
-// nothing: five stone buttons on #04060a. The flow below is unchanged - it is a good
-// state machine - but it now happens at the top of the stair it keeps talking about,
-// looking down at the water it keeps promising.
-const harbour = new UINode({ name: 'drowned-harbour' });
-const hCanvas = document.createElement('canvas');
-const hTex = new THREE.CanvasTexture(hCanvas);
-hTex.colorSpace = THREE.SRGBColorSpace;
-hTex.minFilter = THREE.LinearFilter;
-hTex.magFilter = THREE.LinearFilter;
-hTex.generateMipmaps = false;
-const hQuad = new QuadNode({ texture: hTex });
-harbour.add(hQuad);
-engine.layers.background.add(harbour);
-harbour.on('dispose', () => hTex.dispose());
-const srnd = (n) => { let s = n; return () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff; };
-
-let beacon = 0.72; // the light's bearing, in turns
-
-function paintHarbour() {
-  const W = Math.max(2, Math.round(engine.width)), H = Math.max(2, Math.round(engine.height));
-  if (hCanvas.width !== W || hCanvas.height !== H) { hCanvas.width = W; hCanvas.height = H; }
-  const ctx = hCanvas.getContext('2d');
-  const sea = Math.round(H * 0.46);          // the painted horizon; everything agrees with it
-
-  // sky: a low overcast that never quite reaches black at the waterline
-  const sky = ctx.createLinearGradient(0, 0, 0, sea);
-  sky.addColorStop(0, '#05080c');
-  sky.addColorStop(0.72, '#0a1118');
-  sky.addColorStop(1, '#121d24');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, W, sea);
-
-  // the water, darker than the sky it reflects
-  const water = ctx.createLinearGradient(0, sea, 0, H);
-  water.addColorStop(0, '#0d161b');
-  water.addColorStop(0.5, '#070d11');
-  water.addColorStop(1, '#04080a');
-  ctx.fillStyle = water;
-  ctx.fillRect(0, sea, W, H - sea);
-
-  // the far shore: one flat band of teeth, no detail - it is miles off
-  const r = srnd(3313);
-  ctx.fillStyle = '#070b0e';
-  ctx.beginPath();
-  ctx.moveTo(0, sea);
-  for (let x = 0; x <= W; x += 34) ctx.lineTo(x, sea - 4 - r() * 16);
-  ctx.lineTo(W, sea); ctx.closePath(); ctx.fill();
-
-  // the beacon on the point, and its beam across the water
-  const bx = Math.round(W * 0.78), by = sea - 58;
-  // A lighthouse turns in the HORIZONTAL plane, and from the shore you see that
-  // edge-on: the beam stays near the waterline and brightens as it comes round. A full
-  // 360 rotation in the picture plane just points a searchlight at the clouds.
-  const turn = Math.sin(beacon * Math.PI * 2);
-  const ang = Math.PI + turn * 0.30;
-  const reach = Math.max(W, H);
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.translate(bx, by);
-  ctx.rotate(ang);
-  const lit = 0.10 + 0.14 * (0.5 + 0.5 * Math.cos(beacon * Math.PI * 2));
-  const beam = ctx.createLinearGradient(0, 0, reach, 0);
-  beam.addColorStop(0, `rgba(126,232,170,${lit.toFixed(3)})`);
-  beam.addColorStop(0.45, `rgba(126,232,170,${(lit * 0.26).toFixed(3)})`);
-  beam.addColorStop(1, 'rgba(126,232,170,0)');
-  ctx.fillStyle = beam;
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(Math.cos(0.055) * reach, Math.sin(0.055) * reach);
-  ctx.lineTo(Math.cos(-0.055) * reach, Math.sin(-0.055) * reach);
-  ctx.closePath(); ctx.fill();
-  ctx.restore();
-  ctx.fillStyle = '#060a0c';
-  ctx.fillRect(bx - 9, by, 18, 58);
-  ctx.fillStyle = 'rgba(126,232,170,0.55)';
-  ctx.fillRect(bx - 4, by + 3, 8, 8);
-
-  // The beacon's own smear on the water, always straight down toward the viewer. It
-  // must WIDEN as it comes: a constant-width rect with hard sides reads as a pillar
-  // standing in the harbour, not as light lying on it.
-  const smear = ctx.createLinearGradient(bx, sea, bx, H);
-  smear.addColorStop(0, 'rgba(126,232,170,0.13)');
-  smear.addColorStop(0.55, 'rgba(126,232,170,0.045)');
-  smear.addColorStop(1, 'rgba(126,232,170,0)');
-  ctx.fillStyle = smear;
-  ctx.beginPath();
-  ctx.moveTo(bx - 10, sea);
-  ctx.lineTo(bx + 10, sea);
-  ctx.lineTo(bx + 96, H);
-  ctx.lineTo(bx - 96, H);
-  ctx.closePath();
-  ctx.fill();
-
-  // swell: flat strokes that lengthen and spread toward the viewer, so the plane
-  // agrees with the painted horizon instead of floating over it
-  const s = srnd(6421);
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 90; i++) {
-    const k = s();
-    const y = sea + Math.pow(k, 1.9) * (H - sea);
-    const len = 12 + Math.pow(k, 1.6) * 130;
-    const x = s() * (W + 200) - 100;
-    ctx.strokeStyle = `rgba(150,182,178,${0.03 + k * 0.055})`;
-    ctx.lineWidth = 1 + k * 1.6;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + len, y); ctx.stroke();
-  }
-
-  // The broken jetty, walking out from the left into water that has taken it. Pilings
-  // ALONE read as a picket fence (the tree-spike lesson) - what makes it a jetty
-  // is the DECK they carry, and the fact that the deck stops before the pilings do.
-  const jetty = [];
-  for (let i = 0; i <= 10; i++) {
-    const t = i / 10;
-    jetty.push({ x: 40 + t * (W * 0.44), y: sea + (H - sea) * (0.30 + t * 0.30), t });
-  }
-  ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-  for (const p of jetty) {
-    if (p.t > 0.72 && Math.round(p.t * 10) % 2) continue;   // the far pilings are gone
-    ctx.lineWidth = 5 + p.t * 6;
-    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y + 24 + p.t * 40); ctx.stroke();
-  }
-  // the deck: two rails over the near pilings, ending in a broken lip
-  const deck = jetty.filter((p) => p.t <= 0.62);
-  for (const [dy, wdt, tone] of [[0, 7, 'rgba(20,26,22,0.95)'], [-7, 2, 'rgba(84,96,86,0.22)']]) {
-    ctx.strokeStyle = tone;
-    ctx.lineWidth = wdt;
-    ctx.beginPath();
-    deck.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y + dy) : ctx.moveTo(p.x, p.y + dy)));
-    ctx.stroke();
-  }
-  const end = deck[deck.length - 1];
-  ctx.strokeStyle = 'rgba(20,26,22,0.95)'; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.moveTo(end.x, end.y - 8); ctx.lineTo(end.x + 16, end.y + 5); ctx.stroke();
-
-  // the top of the descending stair, in the near foreground: the threshold itself
-  const st = Math.round(H * 0.855);
-  ctx.fillStyle = '#0a0e0c';
-  ctx.fillRect(0, st, W, H - st);
-  for (let i = 0; i < 4; i++) {
-    const y = st + i * Math.round((H - st) / 4);
-    ctx.fillStyle = `rgba(22,28,25,${0.9 - i * 0.14})`;
-    ctx.fillRect(0, y, W, Math.round((H - st) / 4) - 3);
-    ctx.strokeStyle = 'rgba(78,90,80,0.10)';
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(W, y + 0.5); ctx.stroke();
-  }
-  // two gate posts framing the drop, cut off by the sill
-  ctx.fillStyle = '#0b100e';
-  ctx.fillRect(Math.round(W * 0.055), st - 96, 34, 96);
-  ctx.fillRect(Math.round(W * 0.905), st - 96, 34, 96);
-  ctx.strokeStyle = 'rgba(78,90,80,0.13)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(Math.round(W * 0.055) + 0.5, st - 95.5, 33, 95);
-  ctx.strokeRect(Math.round(W * 0.905) + 0.5, st - 95.5, 33, 95);
-
-  // rain, only where the light can find it
-  const rn = srnd(1187);
-  ctx.strokeStyle = 'rgba(174,196,190,0.055)';
-  ctx.lineWidth = 1;
-  for (let i = 0; i < 130; i++) {
-    const x = rn() * W, y = rn() * H;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 3, y + 13); ctx.stroke();
-  }
-
-  hTex.needsUpdate = true;
-}
-// ZERO-SIZED wrapper: a sized full-screen node overlaps every sibling in the census.
-harbour.onLayout = function () {
-  hQuad.setRect(0, 0, Math.round(engine.width), Math.round(engine.height));
-  paintHarbour();
-};
-// The one loop that runs without being poked. Repaint is throttled to ~8Hz because the
-// whole harbour is one canvas; the census boots see a still light.
-if (!INSTRUMENTED) {
-  let acc = 0;
-  engine.ticker.add((dt) => {
-    acc += dt;
-    if (acc < 0.125) return;
-    beacon = (beacon + acc * 0.018) % 1;
-    acc = 0;
-    paintHarbour();
-    engine.requestRender();
+// Anchor the light to the tower in the cropped harbor print.
+if (!INSTRUMENTED) loadPlate('foreshore').then(print => {
+  if (!print || engine !== Eldritch.engine) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const g = canvas.getContext('2d');
+  const flame = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  flame.addColorStop(0, '#fff8be');
+  flame.addColorStop(.16, 'rgba(255,194,85,.58)');
+  flame.addColorStop(1, 'rgba(235,146,47,0)');
+  g.fillStyle = flame;
+  g.fillRect(0, 0, 128, 128);
+  const beacon = new ImageNode({ canvas });
+  const anchor = new UINode();
+  anchor.add(beacon);
+  anchor.onLayout = () => {
+    const scale = Math.max(engine.width / print.width, engine.height / print.height);
+    const w = scale * print.width, h = scale * print.height;
+    const size = h * .16;
+    beacon.setRect((engine.width - size) / 2 + w * .398, (engine.height - size) / 2 - h * .316, size, size);
+  };
+  engine.layers.background.add(anchor);
+  engine.ticker.add((dt, time) => {
+    const alpha = Eldritch.reducedMotion ? .38 : .48 + .45 * Math.cos(time * 1.65);
+    if (beacon.fxOpacity !== alpha) { beacon.fxOpacity = alpha; engine.requestRender(); }
   });
-}
+});
+
 let difficulty = 'Fair';
 let current = null;   // the live screen node (MenuScreen or EldWindow)
 let offPause = null;  // the in-game Escape hook

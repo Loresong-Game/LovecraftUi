@@ -14,6 +14,7 @@ Every boot bakes everything, so the real question is which surface a token feeds
 | Token group | Examples | Feeds | Visible after |
 |---|---|---|---|
 | Stone palette | `stoneDark/Mid/Light/Hi`, `mossDark/moss/verdigris`, `voidBlack`, `inkParchment` | the art.js painters — frames, buttons, sockets, taskbar | the bake (init) |
+| Metal inlay | `brass`, `brassLight`, `brassShadow` | Bevels, corner details, compass ticks and meter trim | During the texture bake |
 | Accent + semantic | `accent`, `positive/negative`, `quest`, `rarity*`, `link` (inline `{link:}` runs) | painters AND live text/fills | the bake; live nodes read them at construction |
 | Text colors | `text`, `textBright/Muted/Faint/Disabled`, `bone`, `textWhite` | TextNodes at construction | next construction (init rebuilds everything) |
 | Fonts | `FONTS.header/body/mono` | every TextNode raster | the bake |
@@ -23,7 +24,7 @@ Every boot bakes everything, so the real question is which surface a token feeds
 | Panel body | `panelFill` | the `panel.dark` painter | the bake (init) |
 | Frozen metrics | `scrollbarW`, `windowHeaderH`, `dragThreshold`, `windowFrame` | read at module load / baked into art | NOT themable — `init({theme})` warns and ignores them |
 
-The text tokens are LAW-bound since : every one clears 4.5:1 on `abyss1`
+Check that each text token clears 4.5:1 on `abyss1`
 (`textFaint`/`textDisabled`/`textMuted` were retuned for it), and the brightness
 hierarchy text > muted > faint > disabled holds by construction — a preset that
 re-tunes them must keep both properties. Raising a wash floor
@@ -70,12 +71,15 @@ policy.
 
 | Preset | Module | Reads as | Painters |
 |---|---|---|---|
-| Verdigris (stock) | — (no theme option) | drowned-church stone and witchlight | — |
+| Verdigris (stock) | — (no theme option) | deep slate, warm brass and sea green | — |
 | Brass | `src/themes/brass.js` | warm tycoon metalwork, ledger-paper text | `select.arrow` (the stud) |
 | Aether | `src/themes/aether.js` | clean sci-fi glass, coolant cyan | none — tokens alone re-skin |
 
-`examples/theme-gallery.html` switches presets and uiScale live and prints the
-token diff each preset applies.
+In `examples/theme-gallery.html`, the palette lists the stock swatches or the
+original and replacement values for each changed color. Edit a token or the seed
+offset in the Cutting Room and choose **Apply theme** to rebuild. **Reset edits**
+retains the selected preset. At narrower logical sizes use Preview, Palette and
+Editor to switch panels. Photo Mode leaves the scene and composition grid visible.
 
 ## Authoring a preset (the walkthrough)
 
