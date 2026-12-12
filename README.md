@@ -44,7 +44,7 @@ Requires WebGL2 (every current browser). No npm, no bundler — ES modules serve
 
 | Path | Contents |
 |---|---|
-| `index.html`, `favicon.ico` | Product homepage, featured widgets, game gallery and setup commands |
+| `index.html`, `404.html`, `favicon.ico` | Homepage, game gallery, setup commands and the missing-page fallback |
 | `LICENSE`, `VERSION` | MIT license and version matching `Eldritch.version` |
 | `assets/site/` | Site styles and scripts, typefaces, engraving and 25 catalog previews |
 | `assets/game/` | Optional scenes, portraits, creature prints, equipment and sprite sheets |
