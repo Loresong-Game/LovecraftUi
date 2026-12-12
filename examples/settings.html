@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Settings</title>
-<!-- @demo   Try a sound mix or a new key binding, resolve conflicts and apply or revert your changes.
+<!-- @demo   Adjust the volume and play a sample. Try a new key binding, then apply or revert your changes.
      @shows  Tabs, Form, KeybindField, Slider, Select, ToggleLabel, RadioLabel, CheckList, RadialMenu, Button, EldPopup, EldToast, UINode, QuadNode
      @params ?freeze=1 — bit-stable snapshot boot · ?assert=1 — the in-page suite titles its own PASS count -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -88,8 +88,8 @@ let redraw = () => {};
 function markDirty() {
   redraw();
   if (Object.keys(DEFAULTS).every(k => draft[k] === applied[k])) return markClean();
-  dirty = true; statusText.setText('Unsaved changes'); statusText.setColor(COLORS.quest); }
-function markClean() { redraw(); dirty = false; statusText.setText('No changes'); statusText.setColor(COLORS.textFaint); }
+  dirty = true; applyBtn.setPrimary(true); statusText.setText('Unsaved changes'); statusText.setColor(COLORS.quest); }
+function markClean() { redraw(); dirty = false; applyBtn.setPrimary(false); statusText.setText('No changes'); statusText.setColor(COLORS.textFaint); }
 
 // the Display tab's effect switches (a CheckList)
 const EFFECTS = ['floaters', 'shake', 'subtitles'];
@@ -241,7 +241,7 @@ const test = plate(engine, 326, 334, 'preview');
 const header = line('Try your settings', 20, COLORS.accent);
 const report = line('', 15, COLORS.text, { maxWidth: 282, multiline: true, lineHeight: 22 });
 const effect = line('', 16, COLORS.quest);
-const prompt = line('Try a binding or click here.', 14, COLORS.bone, { maxWidth: 282 });
+const prompt = line('Press a bound key to test it.', 14, COLORS.bone, { maxWidth: 282 });
 const reopen = new Button('Settings', { onClick: () => { win.visible = true; reopen.visible = false; } });
 reopen.visible = false;
 reopen.setPos(24, 24);
@@ -262,11 +262,11 @@ async function sample() {
       gain.gain.exponentialRampToValueAtTime(.00001, t + .9);
       tone.start(t); tone.stop(t + 1);
     }
-    prompt.setText(draft.subtitles ? '[The harbor bells sound]' : 'Audio preview   ·   ' + draft.master + '%');
+    prompt.setText(!draft.master || !(draft.chants || draft.drone || draft.whispers) ? 'All preview sounds are muted.' : draft.subtitles ? '[The harbor bells sound]' : 'Audio preview   ·   ' + draft.master + '%');
   } catch { prompt.setText('Audio preview unavailable'); }
 }
 engine.addDisposer(() => { sound?.close(); });
-const soundBtn = new Button('Play sample', { onClick: sample });
+const soundBtn = new Button('Play sample', { primary: true, onClick: sample });
 const hit = new Button('Test hit', { minWidth: 116, onClick: () => {
   effect.setText(draft.floaters ? '−24     ·     Ward broken' : 'Ward broken');
   if (draft.shake && !Eldritch.reducedMotion) {
@@ -286,6 +286,7 @@ redraw = () => {
   report.setText(draft.quality + '   ·   ' + (draft.movement === 'wasd' ? 'WASD' : 'Arrow keys') +
     '\nMaster ' + draft.master + '%     Chants ' + draft.chants + '%\n' +
     BINDS.map(k => BIND_LABELS[k] + '   ' + (draft[k] || '—')).join('\n'));
+  soundBtn.setPrimary(Object.keys(DEFAULTS).every(k => draft[k] === applied[k]));
   effect.setText(draft.subtitles ? 'Subtitles on' : 'Subtitles off');
 };
 redraw();

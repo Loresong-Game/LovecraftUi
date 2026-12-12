@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Game HUD</title>
-<!-- @demo   Cast Fire to wake the Star-Spawn. Block a wave with Ward, interrupt it with Silence or recover sanity with Focus.
-     @shows  UnitFrame, ActionBar, Globe, CastBar, Minimap, QuestTracker, ChatBox, ProgressBar, FloatText, EldToast, EldDragDrop, RadialMenu, UINode, QuadNode, ImageNode
+<!-- @demo   Cast Fire to deal 320 damage. Use Ward to block a wave and Focus to restore sanity.
+     @shows  Button, UnitFrame, ActionBar, Globe, CastBar, Minimap, QuestTracker, ChatBox, ProgressBar, FloatText, EldToast, EldDragDrop, RadialMenu, UINode, QuadNode, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, the world holds its breath) · ?assert=1 — the in-page suite titles its own PASS count · ?torture=1 / ?audit=1 / ?resize=1 — the world tick parks for every census -->
 
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
@@ -25,7 +25,7 @@ console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a
 </script>
 <script type="module">
 import {
-  Eldritch, EldDragDrop, EldToast, EldEvents,
+  Button, Eldritch, EldDragDrop, EldToast,
   UnitFrame, ActionBar, Globe, CastBar, Minimap, QuestTracker, ChatBox,
   ProgressBar, FloatText, RadialMenu, UINode, TextNode, QuadNode, ImageNode,
   runAudit, hitTest, COLORS, FONTS,
@@ -271,7 +271,8 @@ const broodQuest = quests.questNodes[0].id;
 // ---- chat: the ChatBox widget (EventLog + TextField + history recall, one node) ----
 // 170 -> 230 @(the default text boxes ran too small to use;
 // with the wrap law live the taller box shows ~9 lines instead of ~6)
-const chat = new ChatBox({ width: 300, height: 230, placeholder: 'Enter to chat…',
+// The combat log reports outcomes. Slot IDs and drag events stay in the widget event stream.
+const chat = new ChatBox({ register: false, width: 300, height: 230, placeholder: 'Enter to chat…',
   resizable: { corner: 'tr' }, // bottom-left-anchored chat grows up-right
   // send hands the keyboard BACK (the second half of the Enter loop below): after a
   // line goes out you are playing again, hotkeys live, and the next Enter re-opens
@@ -334,11 +335,16 @@ const hud = new UINode({ name: 'hud-root' });
 layer.add(hud);
 const hallTitle = heading('The Drowned Hall');
 const chatTitle = caption('Chat & combat log');
-const ritesHint = caption('1 Fire    2 Ward    3 Focus    4 Echo    5 Silence    6 Mend');
+const shortcuts = RITES.map(id => caption(spells[id][0]));
+const firstCast = new Button('Cast Fire   ·   320 damage', { primary: true, minWidth: 274, onClick: () => {
+  const slot = bar.slots.find(s => EldDragDrop.getSlotIcon(s) === 'fireball');
+  if (slot) EldDragDrop.triggerAction(slot);
+  else invoke('fireball');
+} });
 const guide = objective(engine, 274, resetFight);
 layer.add(guide);
-guide.set('Break the curse', 'Cast Fire to begin. Focus restores sanity. Ward blocks a wave.');
-layer.add(hallTitle, chatTitle, ritesHint);
+guide.set('Defeat the Star-Spawn', 'Cast Fire to start. Spells use sanity from the purple orb.');
+layer.add(hallTitle, chatTitle, firstCast, ...shortcuts);
 layer.add(player, target, vitality, sanity, cast, bar, map, quests, chat, xpBar, xpText, floats);
 
 // ---- HUD layout (glued to the engine size, above the taskbar strip). The chat's
@@ -360,7 +366,7 @@ hud.onLayout = function () {
   quests.setPos(W - quests.w - 16, 12 + 250);
   guide.setPos(W - guide.w - 16, quests.y + quests.h + 18);
   bar.setPos(Math.round((W - bar.w) / 2), bottom - bar.h);
-  cast.setPos(Math.round((W - cast.w) / 2), bottom - bar.h - 48);
+  cast.setPos(Math.round((W - cast.w) / 2), bottom - bar.h - 73);
   const vitX = Math.round(W / 2 - bar.w / 2 - vitality.w - 30);
   vitality.setPos(vitX, bottom - vitality.h + 4);
   sanity.setPos(Math.round(W / 2 + bar.w / 2 + 30), bottom - sanity.h + 4);
@@ -375,8 +381,11 @@ hud.onLayout = function () {
   // it stands down forever at the grip's first claim.)
   chat.setPos(16, bottom - chat.h);
   chatTitle.setPos(chat.x + 4, chat.y - chatTitle.h - 5);
-  ritesHint.visible = !cast.visible;
-  ritesHint.setPos(Math.round((W - ritesHint.w) / 2), bar.y - ritesHint.h - 8);
+  firstCast.setPos(guide.x, guide.y + guide.h + 8);
+  shortcuts.forEach((s, i) => {
+    const slot = bar.slots[i];
+    s.setPos(bar.x + i * (slot.w + bar.gap) + Math.round((slot.w - s.w) / 2), bar.y - s.h - 7);
+  });
   xpBar.setPos(Math.round((W - xpBar.w) / 2), xpY);
   xpText.setPos(Math.round((W - xpText.w) / 2), xpY - 15);
   floats.setRect(0, 0, W, H);
@@ -392,6 +401,7 @@ function hitTarget(amount, crit) {
 }
 
 function endFight(won) {
+  firstCast.visible = false;
   state.phase = won ? 'won' : 'lost';
   cast.stopCast();
   cast.visible = false;
@@ -437,7 +447,8 @@ function resetFight() {
   EldDragDrop.updateCooldownVisuals();
   restoreBar();
   syncVitals();
-  guide.set('Break the curse', 'Cast Fire to begin. Focus restores sanity. Ward blocks a wave.');
+  firstCast.visible = true;
+  guide.set('Defeat the Star-Spawn', 'Cast Fire to start. Spells use sanity from the purple orb.');
 }
 function restoreBar() {
   RITES.forEach((id, i) => {
@@ -447,13 +458,13 @@ function restoreBar() {
   updateShortcuts();
 }
 function updateShortcuts() {
-  ritesHint.setText(bar.slots.map((slot, i) => {
+  bar.slots.forEach((slot, i) => {
     const id = EldDragDrop.getSlotIcon(slot);
-    return (i + 1) + ' ' + (id === 'fireball' ? 'Fire' : spells[id]?.[0] ?? '—');
-  }).join('    '));
+    shortcuts[i].setText(spells[id]?.[0] ?? 'Empty');
+  });
 }
 EldDragDrop.on('slotchange', updateShortcuts);
-Object.assign(window.__game, { restoreBar, guide, resetFight });
+Object.assign(window.__game, { restoreBar, guide, resetFight, firstCast });
 function syncVitals() {
   const p = state.player;
   player.setHealth(p.hp, p.hpMax);
@@ -462,8 +473,10 @@ function syncVitals() {
   sanity.setValue(p.sanity);
 }
 function updateGuide(message) {
-  guide.set(state.ward ? 'Ward active' : cast.casting ? 'Wave incoming' : 'Star-Spawn awakening',
-    message || (cast.casting ? 'Use Silence to interrupt, or Ward to absorb the wave.' : 'Focus restores sanity. Echo deals double damage with Ward.'));
+  const next = cast.casting ? state.ward ? 'Ward will block this wave.' : 'Click Ward to block the wave or Silence to stop it.' :
+    state.player.sanity < 16 ? 'Click Focus to restore 18 sanity.' :
+    state.ward ? 'Click Echo for double damage.' : 'Fire deals 320 damage. Focus restores sanity.';
+  guide.set(state.ward ? 'Ward active' : cast.casting ? 'Wave incoming!' : 'Defeat the Star-Spawn', message || next);
 }
 function invoke(icon) {
   if (!spells[icon] || !['ready', 'fight'].includes(state.phase)) return;
@@ -471,8 +484,10 @@ function invoke(icon) {
   if (EldDragDrop.iconCooldowns.has(icon)) return updateGuide(name + ' is cooling down. Choose another rite.');
   if (cost > p.sanity) return updateGuide('Not enough sanity. Use Focus to restore 18.');
   if (icon === 'blindinglight' && !cast.casting) return updateGuide('Save Silence for an incoming wave.');
-  if (icon === 'leafs' && p.hp === p.hpMax) return updateGuide('Health is full. Cast Fire to begin.');
+  if (icon === 'leafs' && p.hp === p.hpMax) return updateGuide('Health is full. Use Fire to deal damage.');
   state.phase = 'fight';
+  firstCast.visible = false;
+  const beforeHealth = p.hp, beforeSanity = p.sanity, beforeTarget = state.target.hp;
   p.sanity -= cost;
   if (icon === 'shield') state.ward = true;
   if (icon === 'leafs') p.hp = Math.min(p.hpMax, p.hp + 55);
@@ -480,8 +495,25 @@ function invoke(icon) {
   if (icon === 'blindinglight') cast.interrupt();
   const amount = { fireball: 320, arrows: state.ward ? 280 : 140, sword: 65, blindinglight: 180 }[icon];
   if (amount) hitTarget(amount, state.ward && icon === 'arrows');
+  const effects = [];
+  if (amount) effects.push((beforeTarget - state.target.hp) + ' damage');
+  if (icon === 'shield') effects.push('next wave blocked');
+  if (p.hp > beforeHealth) effects.push('+' + (p.hp - beforeHealth) + ' health');
+  if (cost) effects.push('−' + cost + ' sanity');
+  if (p.sanity > beforeSanity) effects.push('+' + (p.sanity - beforeSanity) + ' sanity');
+  chat.log(name + '   ·   ' + effects.join(', '), 'COMBAT');
   syncVitals();
-  if (state.phase === 'fight') updateGuide();
+  if (state.phase === 'fight') {
+    const feedback = {
+      fireball: state.ward ? 'Fire dealt 320. Use Echo for double damage.' : 'Fire dealt 320. Click Ward to block the next wave.',
+      shield: 'The next wave is blocked. Echo now deals double damage.',
+      sword: 'Focus dealt 65 damage. Sanity is now ' + p.sanity + '/100.',
+      arrows: 'Echo dealt ' + amount + ' damage. Focus restores sanity.',
+      blindinglight: 'Wave stopped. Silence dealt 180 damage.',
+      leafs: 'Mend restored ' + (p.hp - beforeHealth) + ' health. Use Ward to block the next wave.',
+    };
+    updateGuide(cast.casting && !state.ward ? null : feedback[icon]);
+  }
 }
 EldDragDrop.on('action-triggered', ({ icon }) => invoke(icon));
 function summonCast(name, icon, dur) {
@@ -500,7 +532,7 @@ function worldTick(dt) {
 clock(engine, worldTick);
 cast.on('castinterrupt', () => {
   cast.visible = false;
-  EldEvents.log('The wave is interrupted!', 'COMBAT');
+  chat.log('The wave is interrupted!', 'COMBAT');
 });
 function resolveWave() {
   cast.visible = false;
@@ -508,10 +540,10 @@ function resolveWave() {
   const damage = state.ward ? 0 : 68;
   state.ward = false;
   state.player.hp = Math.max(0, state.player.hp - damage);
-  EldEvents.log(damage ? 'Wave hit for 68.' : 'Ward absorbed the wave.', 'COMBAT');
+  chat.log(damage ? 'Wave hit for 68.' : 'Ward absorbed the wave.', 'COMBAT');
   syncVitals();
   if (!state.player.hp) endFight(false);
-  else updateGuide();
+  else updateGuide(damage ? 'You lost 68 health. Click Mend to heal.' : 'Ward blocked the wave. Click Fire to attack.');
 }
 cast.on('castcomplete', resolveWave);
 syncVitals();
@@ -523,7 +555,7 @@ for (const [kind, message] of [
   ['COMBAT', 'The Star-Spawn rises from the water.'],
 ]) {
   if (FROZEN) chat.scrollback.append('[--:--:--]', kind, message);
-  else EldEvents.log(message, kind);
+  else chat.log(message, kind);
 }
 // the globes slosh on engine time through their OWN frame hooks — under FROZEN the
 // liquid holds still at t=0 (a bit-stable baseline cannot ride a shader clock)
@@ -690,6 +722,9 @@ if (ASSERT) {
     ok('silence stops a telegraphed wave', !cast.casting && state.player.sanity === 80);
     for (let i = 0; i < 4; i++) resolveWave();
     ok('unblocked waves lead to defeat', state.phase === 'lost' && guide.retry.visible);
+    resetFight();
+    firstCast.dispatch('click', {});
+    ok('opening action spends energy and hits the enemy', state.target.hp === state.target.hpMax - 320 && state.player.sanity === 58 && !firstCast.visible);
     ok('no errors reached the console during the run', window.__errs.length === 0);
 
     const pre = document.createElement('pre');

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Deckbuilder</title>
-<!-- @demo   Drag attacks onto a creature, use wards to block incoming damage and choose a new card after each victory.
+<!-- @demo   Click a card to play it. For a single attack, choose a creature to hit. Play a ward to block incoming damage.
      @shows  Card, HandFan, Pile, RunMap, CARD_SIZES, WorldAnchorLayer, ResourceChip, SegmentedBar, ProgressBar, FloatText, TitleCard, RadialMenu, Button, TextNode, UINode, QuadNode, NineSliceNode, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (static board, fan of five, map parked) · ?pose=hover with ?freeze=1 — lifted hand card · ?assert=1 — the in-page suite titles its own PASS count -->
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
@@ -184,9 +184,14 @@ let enemies = [];
 
 function makeEnemy(name, hp, spot, index) {
   const plate = new UINode({ interactive: true });
+  plate.on('click', () => {
+    if (state.busy || state.phase !== 'fight') return;
+    if (!selectedCard) return guide.set('Choose a card first', 'Click a damage card in your hand, then click a creature to hit it.');
+    fan.dispatch('play', { card: selectedCard, onto: plate });
+  });
   const bg = new NineSliceNode(engine.textures.frame('tooltip.frame'));
-  const label = new TextNode(name, {
-    font: FONTS.header, size: 13, smallCaps: true, letterSpacing: 1,
+  const label = new TextNode(name + '   ' + hp + '/' + hp, {
+    font: FONTS.body, size: 13, weight: 'bold',
     color: COLORS.bone, shadow,
   });
   // height 16: the bar art insets 6px each side — a 10px bar starves its cells
@@ -244,15 +249,15 @@ const living = () => enemies.filter((e) => e.alive);
 // ---- the deck (defs are the MODEL; Card nodes are its presentation) ----
 const DECK = [
   { id: 'lantern-oath', name: 'Lantern Oath', cost: 1, type: 'Rite', body: 'Gain {b}2{/} ward.', art: 'blindinglight', rarity: 'common' },
-  { id: 'drowning-grip', name: 'Drowning Grip', cost: 2, type: 'Harm', body: 'Deal {b}3{/} harm.', art: 'arrows', rarity: 'common' },
+  { id: 'drowning-grip', name: 'Drowning Grip', cost: 2, type: 'Harm', body: 'Deal {b}3{/} damage.', art: 'arrows', rarity: 'common' },
   { id: 'pale-ward', name: 'Pale Ward', cost: 1, type: 'Rite', body: 'Gain {b}3{/} ward.', art: 'shield', rarity: 'rare' },
   { id: 'forbidden-page', name: 'Forbidden Page', cost: 1, type: 'Lore', body: 'Draw {b}2{/} cards.', art: 'book', rarity: 'rare' },
-  { id: 'witchflame', name: 'Witchflame', cost: 2, type: 'Harm', body: 'Deal {b}4{/} harm to ALL.', art: 'fireball', rarity: 'epic' },
-  { id: 'last-kiss', name: 'The Last Kiss', cost: 2, type: 'Harm', body: 'Deal {b}10{/} harm.', art: 'deathkiss', rarity: 'legendary' },
+  { id: 'witchflame', name: 'Witchflame', cost: 2, type: 'Harm', body: 'Deal {b}4{/} damage to ALL.', art: 'fireball', rarity: 'epic' },
+  { id: 'last-kiss', name: 'The Last Kiss', cost: 2, type: 'Harm', body: 'Deal {b}10{/} damage.', art: 'deathkiss', rarity: 'legendary' },
   { id: 'salt-circle', name: 'Salt Circle', cost: 0, type: 'Rite', body: 'Gain {b}1{/} ward.', art: 'shield', rarity: 'common' },
   { id: 'tide-reading', name: 'Tide Reading', cost: 1, type: 'Lore', body: 'Draw {b}1{/} card.', art: 'book', rarity: 'common' },
-  { id: 'harpoon-cast', name: 'Harpoon Cast', cost: 1, type: 'Harm', body: 'Deal {b}6{/} harm.', art: 'arrows', rarity: 'rare' },
-  { id: 'candle-vigil', name: 'Candle Vigil', cost: 0, type: 'Rite', body: 'Mend {b}2{/} hurt.', art: 'blindinglight', rarity: 'common' },
+  { id: 'harpoon-cast', name: 'Harpoon Cast', cost: 1, type: 'Harm', body: 'Deal {b}6{/} damage.', art: 'arrows', rarity: 'rare' },
+  { id: 'candle-vigil', name: 'Candle Vigil', cost: 0, type: 'Rite', body: 'Heal {b}2{/} health.', art: 'blindinglight', rarity: 'common' },
 ];
 // One landscape print per definition. The hand, pile browser and rewards all
 // resolve the same texture. Bakes of equal dimensions update that texture in place.
@@ -304,6 +309,7 @@ const pileCenter = (p) => ({ x: p.worldX + p.w / 2, y: p.worldY + p.h / 2 });
 // ---- the hand ----
 // 680, not 560: a five-card hand of 126px cards needs 5*126 + gaps to stand clear,
 // and the fan only separates as far as its budget allows (drawnhand.js _applyPositions)
+let selectedCard = null;
 const fan = new HandFan({ maxWidth: 680 });
 place(fan, function () {
   this.setPos(Math.round((engine.width - this.w) / 2), engine.height - this.h - 4);
@@ -357,13 +363,16 @@ engine.layers.overlay.add(guide);
 function refreshAffordance() {
   const ready = state.phase === 'fight' && !state.busy;
   endBtn.setDisabled(!ready && state.phase !== 'map');
+  endBtn.setPrimary(ready && !fan.cards.some(c => c.cost <= state.energy));
   endBtn.setText(state.phase === 'map' ? 'Retire' : 'End Turn');
   runMap.disabled = state.phase !== 'map';
   fan.disabled = !ready;
   const threat = living().reduce((v,e) => v + (e.intent.kind === 'attack' ? e.intent.value : 0), 0);
   if (state.phase === 'fight') guide.set(
     state.busy ? 'Resolving enemy actions…' : 'Turn ' + state.turn + '   ·   ' + Math.max(0, threat - state.ward) + ' damage after ward',
-    'Drag attacks onto a portrait. Drop other cards above your hand. End Turn restores energy and draws five.');
+    state.busy ? 'Enemies act, then you draw five new cards and regain your energy.' :
+      endBtn.primary ? 'No affordable cards. Click End Turn to draw five new cards and refill your energy.' :
+      'Defeat all three creatures. Click a card to play it, then click a target if asked. Ward blocks damage.');
   if (state.phase === 'reward') guide.set('Room cleared', 'Choose a card to keep. Your health carries between rooms.');
   if (state.phase === 'map') guide.set('Choose an open door or retire with your cards',
     runMap.position === 'gate' ? 'The shield restores 10 life. The other path grants 5 ward.' : 'The final chamber awaits. Defeat its guardians to finish the descent.');
@@ -416,6 +425,7 @@ function damage(e, n) {
   if (!e.alive) return;
   e.hp = Math.max(0, e.hp - n);
   e.bar.setValue(pipsOf(e));
+  e.label.setText(e.name + '   ' + e.hp + '/' + e.hpMax);
   filmFlash(e); shake(e.plate);
   floatAt(e.plate, `-${n}`, { crit: e.hp === 0 });
   voice('cast');
@@ -425,6 +435,7 @@ function healEnemy(e, n) {
   if (!e.alive) return;
   e.hp = Math.min(e.hpMax, e.hp + n);
   e.bar.setValue(pipsOf(e));
+  e.label.setText(e.name + '   ' + e.hp + '/' + e.hpMax);
   floatAt(e.plate, `+${n}`, { color: COLORS.accent });
 }
 function slay(e) {
@@ -466,12 +477,35 @@ function rollIntents() {
 
 // ---- the play rules ----
 const played = [];
+function clearSelection() {
+  if (!selectedCard) return;
+  selectedCard = null;
+  for (const e of living()) e.aimFilm.fxOpacity = 0;
+}
+function dealCard(def, options) {
+  const card = new Card(def);
+  card.on('click', () => {
+    if (state.busy || state.phase !== 'fight' || !fan.cards.includes(card)) return;
+    const cancel = selectedCard === card;
+    clearSelection();
+    if (cancel) return refreshAffordance();
+    if (card.cost > state.energy) return guide.set('You need ' + card.cost + ' energy',
+      'Choose a cheaper card or click End Turn to regain energy.');
+    if (!isTargetedHarm(card)) return fan.dispatch('play', { card, onto: null });
+    selectedCard = card;
+    for (const e of living()) e.aimFilm.fxOpacity = AIM_VALID;
+    guide.set('Choose a highlighted creature', def.name + ' deals ' + EFFECTS[card.id].harm +
+      ' damage. Click a creature to hit it or the card to cancel.');
+  });
+  fan.addCard(card, options);
+}
 fan.on('play', ({ card, onto }) => {
   if (state.busy || state.phase !== 'fight' || !fan.cards.includes(card)) return;
-  if (card.cost > state.energy) { voice('error'); return; } // cannot pay: the fan bounces it
+  clearSelection();
+  if (card.cost > state.energy) { voice('error'); guide.set('Not enough energy', 'Play a cheaper card or end the turn to refill your energy.'); return; } // cannot pay: the fan bounces it
   const fx = EFFECTS[card.id] ?? {};
   const target = onto ? living().find((e) => e.plate === onto) : null;
-  if (fx.harm && !fx.all && !target) return; // targeted harm needs a target: bounce free
+  if (fx.harm && !fx.all && !target) return guide.set('Choose a creature', 'Drop the card on a portrait or click the card and then the creature.'); // targeted harm needs a target: bounce free
   state.energy -= card.cost;
   played.push({ id: card.id, onto: onto ?? null });
   if (fx.harm) {
@@ -493,6 +527,7 @@ const AIM_VALID = 0.10, AIM_LOCK = 0.25;
 const isTargetedHarm = (card) => { const fx = EFFECTS[card.id] ?? {}; return !!fx.harm && !fx.all; };
 const aims = []; // the narration trail (a test driver reads it)
 fan.on('dragstart', ({ card }) => {
+  clearSelection();
   // per-card targets: only a targeted Harm aims — Rites, Lore, and burn-ALL
   // fly free with no foe lit
   fan.setTargets(isTargetedHarm(card) ? living().map((e) => e.plate) : []);
@@ -520,12 +555,13 @@ function drawCards(n) {
     }
     const def = drawPile.pop();
     if (!def) break;
-    fan.addCard(new Card(def), { from: pileCenter(drawPile) }); // the deal flight
+    dealCard(def, { from: pileCenter(drawPile) }); // the deal flight
   }
   refreshAffordance();
 }
 function endTurn() {
   if (state.phase !== 'fight' || state.busy) return;
+  clearSelection();
   state.busy = true;
   refreshAffordance();
   const tok = ++state.turnToken;
@@ -637,6 +673,7 @@ function finishRun(won, retired = false) {
 }
 function gutter() { finishRun(false); }
 function resetRun() {
+  clearSelection();
   state.busy = false;
   played.length = 0;
   beats.length = 0;
@@ -648,7 +685,7 @@ function resetRun() {
   for (const card of [...fan.cards]) fan.removeCard(card, { dispose: true, animate: false });
   drawPile.setCards(DECK.slice(5));
   discardPile.setCards([]);
-  for (const def of DECK.slice(0, 5)) fan.addCard(new Card(def), { animate: false });
+  for (const def of DECK.slice(0, 5)) dealCard(def, { animate: false });
   seedEnemies(1);
   refreshVitals();
   refreshAffordance();
@@ -686,7 +723,7 @@ runMap.on('advance', (e) => { if (state.phase === 'map') nextFight(e.id); });
 // ---- boot: the table seats; live boots open with the deal ----
 seedEnemies(1);
 refreshVitals();
-for (const def of DECK.slice(0, 5)) fan.addCard(new Card(def), { animate: false });
+for (const def of DECK.slice(0, 5)) dealCard(def, { animate: false });
 refreshAffordance();
 window.__deck = {
   state, enemies: () => enemies, damage, endTurn, rollIntents, played, fan, drawPile, discardPile,
@@ -1158,7 +1195,15 @@ if (!ASSERT) {
     // again — a tween onDone throwing, a disposed-node write during the descent,
     // any late console.error would otherwise leave the title green.
     resetRun();
-    // Play through the same hand, energy and route handlers used for drag and drop.
+    const direct = fan.cards.find(c => c.id === 'drowning-grip');
+    direct.dispatch('click', {});
+    ok('clicking a single attack previews targets before spending', selectedCard === direct && state.energy === 3 && living()[0].aimFilm.fxOpacity > 0);
+    const firstEnemy = living()[0];
+    firstEnemy.plate.dispatch('click', {});
+    ok('a target click plays the selected attack', !selectedCard && firstEnemy.hp === firstEnemy.hpMax - 3 && state.energy === 1);
+    fan.cards.find(c => c.id === 'pale-ward').dispatch('click', {});
+    ok('a ward works in one click', state.ward === 3 && state.energy === 0 && endBtn.primary);
+    resetRun();
     for (let turn = 0; turn < 24 && state.phase === 'fight'; turn++) {
       for (const id of ['salt-circle', 'candle-vigil', 'witchflame', 'last-kiss', 'harpoon-cast', 'drowning-grip', 'pale-ward', 'lantern-oath']) {
         const card = fan.cards.find(c => c.id === id);

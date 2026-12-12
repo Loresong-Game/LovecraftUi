@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Tycoon</title>
-<!-- @demo   Reach 16,000 coins in three months. Fund improvements or take an immediate grant, then check the forecast against the ledger.
+<!-- @demo   Compare the investment and the grant. Pick one, then finish the month to collect your profit. Reach 16,000 coins.
      @shows  LineChart, BarChart, TreeTable, NotificationCenter, SpeedControl, ResourceChip, RadialMenu, Window, Button, TextNode, UINode, QuadNode, NineSliceNode
      @params ?freeze=1 — bit-stable snapshot boot (static ledger, parked clocks) · ?assert=1 — the in-page suite titles its own PASS count -->
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
@@ -93,7 +93,7 @@ const dateText = new TextNode('Autumn  ·  Year III', {
   font: FONTS.header, size: 14, smallCaps: true, letterSpacing: 2,
   color: COLORS.bone, shadow,
 });
-place(dateText, function () { this.setPos(deskLeft(), 22 + title.h + 6); });
+place(dateText, function () { this.setPos(deskLeft() + title.w + 46, 38); });
 // THE HUD LIVES ON `background`, NOT `overlay`. LAYER_ORDER is [background, windows,
 // dropdown, taskbar, overlay, ...], so `overlay` paints ABOVE `windows`. This page had
 // its whole HUD on overlay and opened the department inspector on the windows band
@@ -290,15 +290,19 @@ engine.bus.on('pointerdown', (e) => {
 // ---- the living ledger (the instrumented boots stay parked at the source) ----
 import { clock, objective } from './shared/round.js';
 const goal = objective(engine, 332, restart);
-const invest = new Button('Fund', { minWidth: 98, onClick: () => choose(true) });
-const defer = new Button('Defer', { minWidth: 98, onClick: () => choose(false) });
-engine.layers.background.add(goal, invest, defer);
+const invest = new Button('Invest 2,000 coins', { minWidth: 332, onClick: () => choose(true) });
+const defer = new Button('Take 700 coins now', { minWidth: 332, onClick: () => choose(false) });
+const closeMonth = new Button('Finish month', { primary: true, minWidth: 332, onClick: () => {
+  if (budget.chosen) settleMonth();
+} });
+engine.layers.background.add(goal, invest, defer, closeMonth);
 place(goal, function () { this.setPos(deskRight() - this.w, 380); });
 place(invest, function () { this.setPos(goal.x, goal.y + goal.h + 12); });
-place(defer, function () { this.setPos(goal.x + invest.w + 8, invest.y); });
-const proposal = new TextNode('', { size: 14, color: COLORS.bone, shadow, maxWidth: 280, multiline: true });
+place(defer, function () { this.setPos(goal.x, invest.y + invest.h + 7); });
+place(closeMonth, function () { this.setPos(goal.x, invest.y); });
+const proposal = new TextNode('', { size: 15, color: COLORS.bone, shadow, maxWidth: 326, multiline: true, lineHeight: 21 });
 engine.layers.background.add(proposal);
-place(proposal, function () { this.setPos(goal.x, goal.y + 148); });
+place(proposal, function () { this.setPos(goal.x + 3, goal.y + (budget.chosen ? 152 : 194)); });
 const budget = {};
 const wards = [0, 1, 4];
 let groups;
@@ -335,16 +339,25 @@ function present() {
   const done = budget.month === 3;
   const amount = budget.funds;
   treasury.setValue(amount);
-  dateText.setText(done ? 'Year closed' : 'Month ' + (budget.month + 1) + ' of 3   ·   ' + Math.ceil(budget.left) + ' s');
+  const money = n => n.toLocaleString('en-US');
+  dateText.setText(done ? 'Three months complete' : 'Month ' + (budget.month + 1) + ' of 3' +
+    (budget.chosen ? speed.value ? '   ·   ' + Math.ceil(budget.left) + ' s' : '   ·   Paused' : '   ·   Choose a project'));
   invest.visible = defer.visible = !done && !budget.chosen;
+  closeMonth.visible = !done && budget.chosen;
   proposal.visible = !done;
-  if (done) return goal.set(amount >= 16000 ? 'The port is solvent' : 'The levy fell short', amount + ' of 16,000 coins', true);
+  if (done) return goal.set(amount >= 16000 ? 'Target reached!' : 'Below target', money(amount) + ' of 16,000 coins', true);
   const ward = WARD_NAMES[wards[budget.month]];
-  goal.set(ward + '   ·   Target 16,000 coins', budget.chosen ?
-    'Monthly net ' + budget.net + '. Change the speed above or inspect the ledger.' :
-    'Fund for 2,000 now to earn 1,984 each month, or defer for 700 once.');
-  proposal.setText('Projected treasury at month end    ' + (amount + budget.net) +
-    (budget.chosen ? '\nDecision recorded.' : budget.started ? '\nNo decision by month end earns nothing.' : '\nChoose a policy to start the clock.'));
+  const target = money(amount) + ' / 16,000 coins';
+  const months = 3 - budget.month;
+  const net = (budget.net >= 0 ? '+' : '') + money(budget.net);
+  if (budget.chosen) {
+    goal.set(target, budget.bonuses[wards[budget.month]] ? 'Invested 2,000 in ' + ward + '. Income rose by 1,984 per month.' : 'Grant received. You gained 700 coins. Monthly income stays the same.');
+    proposal.setText('Monthly profit    ' + net + '\nAfter this month    ' + money(amount + budget.net) + '\n\nFinish the month to collect your profit now or wait for the clock.');
+  } else {
+    goal.set(target, 'Improve the ' + ward + ' to add 1,984 income each month, or take a one-time grant.');
+    proposal.setText('Monthly profit    ' + net + '\n' + (months === 1 ? 'Final month' : months + ' months left') +
+      '    ·    The clock waits for you.\n\nTotal gain over ' + (months === 1 ? 'this month' : 'the remaining months') + '\nInvestment    ' + (months === 1 ? '−16' : '+' + money(months * 1984 - 2000)) + '       Grant    +700');
+  }
 }
 function choose(fund) {
   if (budget.chosen || budget.month >= 3) return;
@@ -355,20 +368,24 @@ function choose(fund) {
   balance();
   present();
 }
+function settleMonth() {
+  if (!budget.chosen || budget.month >= 3) return;
+  budget.funds += budget.net;
+  budget.month++;
+  budget.left = 20;
+  budget.chosen = false;
+  budget.history.push(budget.column);
+  if (budget.month < 3) balance();
+  present();
+}
 function advance(dt) {
-  if (!budget.started || budget.month >= 3 || !speed.value) return;
+  if (!budget.chosen || budget.month >= 3 || !speed.value) return;
   const before = Math.ceil(budget.left);
   budget.left -= dt * speed.value;
-  if (budget.left <= 0) {
-    budget.funds += budget.net;
-    budget.month++;
-    budget.left += 20;
-    budget.chosen = false;
-    budget.history.push(budget.column);
-    if (budget.month < 3) balance();
-    present();
-  } else if (before !== Math.ceil(budget.left)) present();
+  if (budget.left <= 0) settleMonth();
+  else if (before !== Math.ceil(budget.left)) present();
 }
+speed.on('change', () => present());
 function restart() {
   Object.assign(budget, { month: 0, left: 20, funds: 12480, history: [], bonuses: Array(5).fill(0), started: false, chosen: false });
   speed.setValue(1);
@@ -379,7 +396,7 @@ function restart() {
 ledger.on('rowactivate', e => { if (e.row.id.indexOf('-') < 0) inspectWard(e.row.cells.name); });
 restart();
 clock(engine, advance);
-Object.assign(window.__tycoon, { budget, choose, advance, speed, restart });
+Object.assign(window.__tycoon, { budget, choose, advance, speed, restart, invest, defer, closeMonth });
 
 // ---- READY / ASSERT ----
 if (!ASSERT) {
@@ -603,6 +620,12 @@ if (!ASSERT) {
     ok('two investments and a grant meet the quota', budget.month === 3 && budget.funds === 17180);
     restart();
     ok('replay restores initial balance', budget.net === -640 && budget.funds === 12480);
+    invest.dispatch('click', {});
+    ok('improvement changes monthly profit immediately', budget.net === 1344 && closeMonth.visible);
+    closeMonth.dispatch('click', {});
+    advance(90);
+    ok('the next decision waits for input', budget.month === 1 && budget.funds === 11824 && invest.visible);
+    restart();
     ok('no errors reached the console during the run', window.__errs.length === 0);
 
     Eldritch.reducedMotion = false;

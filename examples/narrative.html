@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — The Lighthouse Keeper</title>
-<!-- @demo   Read the harbor ledger to uncover a fourth answer. Follow the Keeper’s story and collect endings in your journal.
+<!-- @demo   Open the Harbor Ledger to learn the ship’s name and unlock a new answer. Your journal records each ending.
      @shows  LetterboxBars, TypewriterText, ChoiceList, Journal, DocumentViewer, SubtitleBar, SanityFX, DialogPanel, QuestTracker, LoadingVeil, ArcGauge, Button, RadialMenu, Slider, TextNode
      @params ?freeze=1 — bit-stable snapshot boot (sanity 0, bars hidden, text landed) · ?assert=1 — the in-page suite titles its own PASS count -->
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
@@ -62,6 +62,7 @@ const dialog = new DialogPanel({
   portrait: SCRIPT[0].portrait, speaker: SCRIPT[0].speaker, text: SCRIPT[0].text,
   typewriter: CPS,
 });
+dialog.continueBtn.setPrimary(true);
 engine.layers.background.add(dialog);
 
 const choice = new ChoiceList({
@@ -72,7 +73,7 @@ const choice = new ChoiceList({
     { id: 'refuse', text: 'Refuse the summons' },
     // locked BY PLAY, not forever: the reason tells the player the way in, and
     // pushing the Sanity slider past the brink unlocks it (gateBurn below)
-    { id: 'burn', text: 'Burn the ledger', disabled: true,
+    { id: 'burn', text: 'Burn ledger (65 dread)', disabled: true,
       reason: 'A sane hand refuses the flame. Raise Dread to 65 and the choice opens.' },
     { id: 'ship', text: 'Call the ship by name', disabled: true, reason: 'Find the lost ship in the harbor ledger.' },
   ],
@@ -123,8 +124,8 @@ if (!INSTRUMENTED) {
 }
 let obligation, ended = false, clue = false, remaining = 30;
 const quests = new QuestTracker({ header: 'The lamp room', width: 214, quests: [] });
-const note = line('Click the dialogue to continue, or choose now. Read the ledger for a clue.', 15, COLORS.bone, { maxWidth: 500, multiline: true });
-const replay = new Button('Play again', { onClick: restart });
+const note = line('Continue the conversation or pick an ending on the right. The harbor ledger reveals the ship’s name.', 15, COLORS.bone, { maxWidth: 500, multiline: true });
+const replay = new Button('Play again', { primary: true, onClick: restart });
 engine.layers.background.add(quests, note, replay);
 function restart() {
   if (obligation != null) quests.removeQuest(obligation);
@@ -138,13 +139,14 @@ function restart() {
   choice.visible = sanityLabel.visible = sanitySlider.visible = true;
   choice.setChoiceEnabled('ship', false);
   sanitySlider.setValue(0, { silent: false });
+  dialog.continueBtn.visible = true;
   dialog.setEntry(SCRIPT[0]);
   for (const b of [ledgerButton, journalButton]) b.setChecked(false, { silent: false });
-  note.setText('Click the dialogue to continue, or choose now. Read the ledger for a clue.');
+  note.setText('Continue the conversation or pick an ending on the right. The harbor ledger reveals the ship’s name.');
   placeStage();
 }
 
-const sanityLabel = new TextNode('Dread', {
+const sanityLabel = new TextNode('Dread 0', {
   font: FONTS.header, size: 13, smallCaps: true, letterSpacing: 2, color: COLORS.accent,
 });
 engine.layers.background.add(sanityLabel);
@@ -153,6 +155,7 @@ const FRAY_GATE = 0.65;
 let burnOpen = false;
 function gateBurn(level) {
   const open = level >= FRAY_GATE;
+  sanityLabel.setText('Dread ' + Math.round(level * 100));
   if (open === burnOpen) return;
   burnOpen = open;
   choice.setChoiceEnabled('burn', open);
@@ -234,13 +237,14 @@ ledgerButton.on('change', () => {
   clue = true;
   choice.setChoiceEnabled('ship', true);
   quests.updateObjective(obligation, 0, { done: true, progress: '✓' });
-  note.setText('The Grief of Wael. You can now call the ship by name.');
+  note.setText('You found the Grief of Wael. Choose Call the ship by name to bring it home.');
 });
 dialog.on('advance', () => {
   if (ended || scriptAt === SCRIPT.length - 1) return;
   if (!bars.shown) bars.show();
   dialog.setEntry(SCRIPT[++scriptAt]);
   if (scriptAt === SCRIPT.length - 1) {
+    dialog.continueBtn.visible = false;
     ring.visible = true;
     note.setText('Choose within 30 seconds. The journal and ledger pause the clock.');
     ring.setValue(30, { animate: false });
@@ -257,6 +261,7 @@ const endings = {
 function finish(id) {
   if (ended || (id === 'ship' && !clue) || (id === 'burn' && !burnOpen)) return;
   ended = replay.visible = true;
+  dialog.continueBtn.visible = false;
   choice.visible = sanitySlider.visible = sanityLabel.visible = ring.visible = false;
   if (bars.shown) bars.hide();
   const [title, body] = endings[id];

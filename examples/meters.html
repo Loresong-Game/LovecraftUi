@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Meters</title>
-<!-- @demo   Sail 900 metres before the fog arrives. Watch the gauges, drift through squalls and repair the hull.
+<!-- @demo   Set sail for the lighthouse. Switch to Drift before each wave to protect the hull and regain energy.
      @shows  SegmentedBar, ArcGauge, Badge, attachBadge, ResourceChip, ResourceBar, BigTimer, StarRating, SegmentedControl, SpeedControl, RadialMenu, Button, TextNode, UINode
      @params ?freeze=1 — ready at the dock · ?assert=1 — instrument and voyage checks -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -54,8 +54,15 @@ await verifyPage('METERS', engine, ok => {
   const click = b => b.dispatch('click', {});
   step(12);
   ok('cold clock', timer.value === 100 && !state.elapsed);
+  ok('a clear starting action', sail.primary && !sail.checked && speed.disabled);
+  pace.setValue('Sprint', { silent: false });
+  ok('the speed preview follows the selection', voyage.velocity._text.includes('19 m/s'));
+  pace.setValue('Cruise', { silent: false });
   click(sail);
-  step(15);
+  step(11);
+  ok('warn before damage', voyage.guidance._text.includes('Drift') && state.hull === 6);
+  step(4);
+  ok('feedback names the damage and response', repair.primary && voyage.guidance._text.includes('Repair'));
   ok('storm hits', state.hull === 4 && timer.value === 85);
   speed.setValue(0);
   step(10);

@@ -109,6 +109,7 @@ export class Button extends UINode {
     this.disabled = opts.disabled ?? false;
     this.toggle = opts.toggle === true;
     this.checked = this.toggle && opts.checked === true;
+    this.primary = !this.toggle && opts.primary === true;
     this.onChange = opts.onChange ?? null;
     this.frame = new NineSliceNode(frame('button.normal'));
     this.label = new TextNode(text, {
@@ -145,6 +146,13 @@ export class Button extends UINode {
     });
   }
 
+  // Emphasize the next action without latching it or changing its click behavior.
+  setPrimary(value) {
+    if (this.toggle || this.primary === !!value) return;
+    this.primary = !!value;
+    this._refresh();
+  }
+
   // the latched state (toggle mode only) — Toggle's contract verbatim.
   setChecked(v, { silent = true } = {}) {
     if (!this.toggle) return false;
@@ -171,7 +179,7 @@ export class Button extends UINode {
 
   _refresh() {
     paintButtonFace(this.frame, this.label, {
-      selected: this.checked, pressed: this._pressed, hover: this._hover, disabled: this.disabled,
+      selected: this.checked || (this.primary && !this.disabled), pressed: this._pressed, hover: this._hover, disabled: this.disabled,
     });
     this.invalidateLayout();
   }

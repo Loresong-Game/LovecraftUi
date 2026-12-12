@@ -88,7 +88,7 @@ engine.layers.background.add(countText);
 // into its padding, so nothing in this rail is hand-placed arithmetic (the /
 // law the rest of the gallery follows).
 const rail = new VBox({ frame: 'panel.dark', padding: 10, gap: 8, autoWidth: false, autoHeight: false });
-const railHead = new TextNode('Search the shelves', {
+const railHead = new TextNode('Search icons', {
   font: FONTS.header, size: 11, smallCaps: true, letterSpacing: 2, color: COLORS.bone, shadow,
 });
 const search = new TextField({ placeholder: 'name, slug, type, tag...', width: FIELD_W });
@@ -118,7 +118,7 @@ place(detail, function () {
 });
 
 const copyRow = new HBox({ gap: 8 });
-const copyId = new Button('Copy id', { minWidth: 106, onClick: () => copySel('id') });
+const copyId = new Button('Copy ID', { primary: true, minWidth: 106, onClick: () => copySel('id') });
 const copySnip = new Button('Copy snippet', { minWidth: 136, onClick: () => copySel('snippet') });
 copyRow.add(copyId, copySnip);
 

@@ -629,9 +629,15 @@ the node inside the viewport and reports the clamped direction to the node's
 what keeps edge arrows honest. `InputPrompt(action, label)` shows the bind for the
 LAST-USED device and re-glyphs on the engine's `devicechange` event; `KeyGlyph` bakes
 procedural keycap/pad/mouse art on demand. In `examples/action-hud.html`, the compass and an
-edge marker lead to each of three beacons. Choose the signal in the radial
-menu and face the beacon to reveal the hold prompt. The input legend follows
-the current device.
+edge marker lead to each of three beacons. The main button turns toward the
+next beacon, opens the signal wheel or lights the beacon, depending on the
+current bearing and signal. The keyboard controls remain available. Face a
+beacon with its signal selected to reveal the hold prompt.
+
+Use `primary: true` on a `Button` to make the next action easy to find.
+Name the effect in the label, as in **Heal +30**, and show the updated value
+beside the affected item. Call `setPrimary(false)` when emphasis moves to
+another button. Keep choices with different tradeoffs equally visible.
 
 ### Talent grids
 

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Rich Text</title>
-<!-- @demo   Style a message, follow links in the story and send your own markup to the log or a notification.
+<!-- @demo   Edit the message to see it change as you type. Click Notify to turn it into a pop-up.
      @shows  EldWindow, EventLog, EldToast, RadialMenu, Button, TextField, VBox, TextNode, UINode, QuadNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, seeded log) · ?assert=1 — the in-page suite titles its own PASS count -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -177,9 +177,9 @@ const quillWin = EldWindow.create({
     preview.setText(field.value);
     field.on('input', (e) => preview.setText(e.value));
 
-    const toastBtn = new Button('Notify', { minWidth: 100,
+    const toastBtn = new Button('Notify', { primary: true, minWidth: 100,
       onClick: () => EldToast.show({
-        title: 'The Quill Speaks', message: field.value, variant: 'info', icon: 'book', markup: true,
+        title: 'Message preview', message: field.value, variant: 'info', icon: 'book', markup: true,
       }),
     });
     toastBtn.layoutStretch = false; // a button keeps its slab width
@@ -187,8 +187,8 @@ const quillWin = EldWindow.create({
     // the retrofit corner: a markup-opted scrollback — Enter in the field writes into it
     const log = new EventLog({ width: 400, height: 80, markup: true, register: false });
     field.on('submit', (e) => { if (e.value.trim()) log.log(e.value, 'QUILL'); });
-    if (FROZEN) log.append('[--:--:--]', 'QUILL', 'Press Enter to add your line here.');
-    else log.log('Press Enter to add your line here.', 'QUILL');
+    if (FROZEN) log.append('[--:--:--]', 'QUILL', 'Press Enter to log the message or Notify to show a popup.');
+    else log.log('Press Enter to log the message or Notify to show a popup.', 'QUILL');
 
     log.layoutFlex = 1; // the scrollback absorbs the lane's leftover height
     const actions = new HBox({ gap: 6 });

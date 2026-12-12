@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Survival HUD</title>
-<!-- @demo   Keep the camp alive for 90 seconds. Craft a cloak, cook fish and spend timber on warmth and water.
+<!-- @demo   Start the night to cook two fish. Eat to restore food and burn timber to stay warm until dawn in 90 seconds.
      @shows  RecipeBrowser, ProcessPanel, CompassStrip, DayDial, ItemGrid, ResourceBar, RadialMenu, EldWindow, EldNotify, EldToast, Button, VBox, HBox, TextNode, UINode, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, campfire cold, the day held at 0.35) · ?assert=1 — the in-page suite titles its own PASS count · ?torture=1 / ?audit=1 / ?resize=1 — the camp clock parks for every census -->
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
@@ -399,7 +399,7 @@ const cookTick = (dt) => {
     if (raw.count > 1) fire.input.setItem(0, 'fish', raw.count - 1); else fire.input.clearSlot(0);
     if (fuel.count > 1) fire.fuel.setItem(0, 'wood', fuel.count - 1); else fire.fuel.clearSlot(0);
     fire.output.setItem(0, 'cooked_fish', (out?.count ?? 0) + 1);
-    EldNotify.send({ channel: 'toast', title: 'Something smells almost edible.' });
+    EldNotify.send({ channel: 'toast', title: 'Fish cooked', message: 'Eat fish to restore 41 food.' });
     recount();
   }
   fire.setProgress(burn);
@@ -414,7 +414,7 @@ const goal = objective(engine, 390, restart);
 goal.setPos(22, 154);
 const actions = new HBox({ gap: 6 });
 actions.setPos(22, 248);
-const start = new Button('Start night', { minWidth: 118, onClick: () => {
+const start = new Button('Start night', { primary: true, minWidth: 188, onClick: () => {
   night.active = true;
   actions.visible = false;
   supplies.visible = true;
@@ -440,16 +440,27 @@ function tend(key, cost, gain) {
   if (!night.active) return;
   if (body[key] >= 99) return updateCamp('Already full. Save your supplies.');
   if (!consume(cost)) return updateCamp(cost === 'wood' ? 'No timber left.' : 'Place fish and timber in the campfire. Wait for smoked fish.');
-  body[key] = Math.min(100, body[key] + gain);
-  updateCamp();
+  const restored = Math.min(gain, 100 - body[key]);
+  body[key] += restored;
+  const stat = { hunger: 'food', thirst: 'water', warmth: 'warmth' }[key];
+  updateCamp('You gained ' + Math.round(restored) + ' ' + stat + ' using one ' + (cost === 'wood' ? 'log.' : 'cooked fish.'));
 }
 supplies.add(
-  new Button('Stoke', { minWidth: 96, onClick: () => tend('warmth', 'wood', 36) }),
-  new Button('Eat', { minWidth: 84, onClick: () => tend('hunger', 'cooked_fish', 41) }),
-  new Button('Melt snow', { minWidth: 120, onClick: () => tend('thirst', 'wood', 48) }),
+  new Button('Heat +36', { minWidth: 98, onClick: () => tend('warmth', 'wood', 36) }),
+  new Button('Eat +41', { minWidth: 98, onClick: () => tend('hunger', 'cooked_fish', 41) }),
+  new Button('Water +48', { minWidth: 112, onClick: () => tend('thirst', 'wood', 48) }),
 );
 engine.layers.background.add(goal, actions, supplies);
 function updateCamp(message) {
+  if (message) { night.notice = message; night.noticeUntil = night.left - 4; }
+  if (night.left > night.noticeUntil) message = night.notice;
+  const lowest = ['warmth', 'hunger', 'thirst'].reduce((a, b) => body[a] <= body[b] ? a : b);
+  const mealReady = !!fire.output.getItem(0) || !!counts.cooked_fish;
+  const [heat, food, drink] = supplies.children;
+  heat.setPrimary(lowest === 'warmth' && body.warmth < 45);
+  food.setPrimary(lowest === 'hunger' && mealReady && body.hunger < 45);
+  drink.setPrimary(lowest === 'thirst' && body.thirst < 45);
+  if (food.disabled === mealReady) food.setDisabled(!mealReady);
   warmthChip.setValue(Math.ceil(body.warmth));
   hungerChip.setValue(Math.ceil(body.hunger));
   thirstChip.setValue(Math.ceil(body.thirst));
@@ -463,12 +474,15 @@ function updateCamp(message) {
   }
   goal.set(night.active ? 'Dawn in ' + night.left + ' s' + (night.cloak ? '   ·   Cloak on' : '') + (night.smoker ? '   ·   Smoker' : '') :
     'Survive 90 seconds until dawn', message ?? (night.active ?
-      'Keep all three above zero. Eat smoked fish from the fire. Stoke and Melt snow each use one timber.' :
-      'The fire is ready. Craft a cloak for warmth or start now. Keep all three meters above zero.'));
+      !mealReady && fire.input.getItem(0) && fire.fuel.getItem(0) ? 'Fish is cooking. Heat and Water each use one log. Keep every meter above zero.' :
+      lowest === 'hunger' && body.hunger < 45 ? mealReady ? 'Food is low. Eat a cooked fish to restore 41 food.' : 'Make Travel Rations in Recipes or drag fish and wood to the campfire.' :
+      body[lowest] < 45 ? (lowest === 'warmth' ? 'Heat the camp' : 'Melt snow for water') + ' with one log to restore the lowest meter.' :
+      'Eat cooked fish for food. Heat and Water each use one log.' :
+      'Keep warmth, food and water above zero. Your first two fish cook automatically when you start.'));
 }
 function restart() {
   Object.assign(body, { warmth: 62, hunger: 41, thirst: 78 });
-  Object.assign(night, { active: false, left: 90, acc: 0, cloak: false, smoker: false });
+  Object.assign(night, { noticeUntil: 90, active: false, left: 90, acc: 0, cloak: false, smoker: false });
   for (const grid of [satchel, hotbar, chest, fire.input, fire.fuel, fire.output])
     grid.slots.forEach((_, i) => grid.clearSlot(i));
   satchel.setItem(0, 'pelt', 7);
@@ -580,6 +594,7 @@ if (ASSERT) {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   (async () => {
     await wait(1200);
+    ok('the opening action is visible and the first meal is cooking', actions.visible && start.primary && supplies.children[1].disabled);
     ok('the larder counts', (counts.wood ?? 0) >= 30);
     // BOTH arms of the test suite: affordable-enabled alone is also the state
     // of a deleted gate — the ×99 ask must SEAL the button, and restoring the

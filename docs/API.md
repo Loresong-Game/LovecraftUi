@@ -61,7 +61,9 @@ construction patterns live in docs/GUIDE.md; runnable recipes in docs/COOKBOOK.m
 
 ## Button
 
-`new Button(text, { onClick, disabled, minWidth, height })`
+`new Button(text, { onClick, disabled, minWidth, height, primary })`
+
+- `primary: true` emphasizes the main action with a light face and dark text. Call `setPrimary(value)` to move the emphasis as a task advances. Disabled buttons use the disabled face. Toggles reserve the light face for their checked state.
 
 - `setText(t)` — re-measures and re-sizes; never below `minWidth`.
 - `setDisabled(v)` — dedicated disabled stone + `textDisabled` label; inert per convention 3.

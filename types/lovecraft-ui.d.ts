@@ -184,8 +184,10 @@ declare module 'lovecraft-ui' {
   // ---- form widgets (the uniform contract: docs/API.md) ----
   export class Button extends UINode {
     /** `toggle: true` makes a LATCHED button: `.checked`, `setChecked`, a `change {checked, value}` event, the pressed stone at rest while checked. */
-    constructor(text: string, opts?: { onClick?: (e: any) => void; disabled?: boolean; minWidth?: number; height?: number; toggle?: boolean; checked?: boolean; onChange?: (checked: boolean) => void });
+    constructor(text: string, opts?: { onClick?: (e: any) => void; disabled?: boolean; minWidth?: number; height?: number; primary?: boolean; toggle?: boolean; checked?: boolean; onChange?: (checked: boolean) => void });
     readonly toggle: boolean;
+    readonly primary: boolean;
+    setPrimary(value: boolean): void;
     checked: boolean;
     /** Toggle mode only (returns false otherwise); no event by default, `silent: false` dispatches `change {checked, value}` and calls `onChange`. */
     setChecked(v: boolean, opts?: { silent?: boolean }): boolean;

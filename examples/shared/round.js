@@ -30,7 +30,7 @@ export function objective(engine, width, restart) {
   const panel = plate(engine, width, 86, 'objective');
   const title = line('', 16, COLORS.accent, { weight: 'bold', maxWidth: width - 32 });
   const detail = line('', 14, COLORS.bone, { maxWidth: width - 32, multiline: true, lineHeight: 18 });
-  const retry = new Button('Replay', { minWidth: 104, onClick: () => {
+  const retry = new Button('Replay', { primary: true, minWidth: 104, onClick: () => {
     if (!retry.visible) return;
     retry.visible = false;
     restart();

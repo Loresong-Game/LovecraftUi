@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Big Data</title>
-<!-- @demo   Filter and sort 5,000 items, jump between rows and watch the virtual list reuse its visible controls.
+<!-- @demo   Click Last to jump to the end of 5,000 items. Filter the list and click a column heading to sort the results.
      @shows  EldWindow, EventLog, Table, VirtualList, EldToast, RadialMenu, Button, TextField, ToggleLabel, TextNode, UINode, QuadNode
      @params ?freeze=1 — bit-stable snapshot boot (the tide holds, seeded lines) · ?assert=1 — the in-page suite titles its own PASS count -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -117,7 +117,7 @@ EldWindow.create({
     if (!INSTRUMENTED) engine.addDisposer(engine.ticker.add(dt => { if (!document.hidden) tick(dt); }));
     if (FROZEN) {
       for (let i = 1; i <= 3; i++) log.append('[--:--:--]', 'TIDE', `Reading ${i}: the ${OMENS[i % OMENS.length]} holds`);
-      counter.setText('3 lines held - the tide waits');
+      counter.setText('3 events in the log');
     }
     deluge = { log, counter, pause, tick };
   },
@@ -147,7 +147,7 @@ EldWindow.create({
     });
     const search = new TextField({ width: cw - 248, placeholder: 'Filter by name, value or kind…' });
     const first = new Button('First', { minWidth: 96, onClick: () => table.vlist.scrollToIndex(0) });
-    const last = new Button('Last', { minWidth: 96, onClick: () => table.vlist.scrollToIndex(table.rowsData.length - 1) });
+    const last = new Button('Last', { primary: true, minWidth: 96, onClick: () => table.vlist.scrollToIndex(table.rowsData.length - 1) });
     search.setPos(10, 8);
     first.setPos(cw - 222, 6);
     last.setPos(cw - 112, 6);
@@ -183,7 +183,7 @@ let procession = null;
 EldWindow.create({
   // the bottom of the left column; DESK reserves the taskbar strip, which is what the
   // old hard-coded y 332 was hand-solving for at 1024x640
-  id: 'procession', title: 'Pilgrim List — 10,000 items', x: DESK.x, y: DESK.botY,
+  id: 'procession', title: 'Scroll through 10,000 rows', x: DESK.x, y: DESK.botY,
   width: DESK.leftW, height: DESK.botH, minWidth: 380, minHeight: 190,
   content: (c) => {
     const cw = inW(DESK.leftW), ch = inH(DESK.botH);

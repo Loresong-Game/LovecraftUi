@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — MUD HUD</title>
-<!-- @demo   Take the key and escape the flooded cells. Use the map, click commands or type your own in the chat box.
+<!-- @demo   Take the key to unlock the Cells. Click rooms on the map or type commands to find a way out.
      @shows  BodyDoll, EquipmentRack, ChatBox, ItemGrid, EldContextMenu, EldNotify, EldDragDrop, ResourceBar, RadialMenu, Button, EldTooltip, UINode, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, seeded feed, horror gated) · ?assert=1 — the in-page suite titles its own PASS count -->
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
@@ -89,7 +89,7 @@ const say = (msg, tag) => {
 import { objective } from './shared/round.js';
 const run = { key: false, seal: false, done: false };
 const goal = objective(engine, 352, restart);
-const act = new Button('Take key', { onClick: () => execute(nextStep()[0]) });
+const act = new Button('Take key', { primary: true, onClick: () => execute(nextStep()[0]) });
 engine.layers.background.add(goal, act);
 const here = () => ROOMS.find(r => r.here).id;
 const wearing = () => [0, 1].some(i => rack.getItem('amulets', i)?.item === 'amulet_eye');
@@ -102,13 +102,17 @@ function nextStep() {
   if (run.seal && !wearing()) return ['equip eye', 'Wear the Eye Amulet. Drag it into Amulets or use the command below.'];
   const dest = at === 'vestibule' && run.key ? run.seal ? 'font' : 'cells' :
     at === 'font' && run.seal ? 'deep' : 'vestibule';
-  return ['go ' + dest, 'Walk on the map or type the command below. Type help for more options.'];
+  return ['go ' + dest, 'Choose a nearby room on the map or follow the route below. Type help for more options.'];
 }
 function hint() {
   const [cmd, text] = nextStep();
   goal.set(run.done ? 'Escaped the Deep' : 'Escape   ·   ' + ROOMS.find(r => r.here).label, text, run.done);
   act.visible = !run.done;
-  if (cmd) act.setText(cmd);
+  if (cmd) act.setText(({
+    'bandage l-arm': 'Bandage left arm', 'equip eye': 'Wear eye amulet',
+    'go vestibule': 'Return to entrance', 'go cells': 'Enter the cells',
+    'go font': 'Walk to the font', 'go deep': 'Escape through the gate',
+  })[cmd] || cmd);
 }
 function room() {
   if (here() !== 'vestibule') {

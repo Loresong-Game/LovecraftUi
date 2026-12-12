@@ -25,7 +25,7 @@
 import { TextNode } from './text.js';
 import { QuadNode, NineSliceNode } from './primitives.js';
 import { ScrollArea } from './clip.js';
-import { contentRect } from './layout.js';
+import { contentRect, intersectRects } from './layout.js';
 import { hitTest } from './hit.js';
 import { COLORS } from './theme.js';
 import { renumber } from './layers.js';
@@ -331,14 +331,17 @@ export function runAudit(engine) {
     if (t.closest((n) => n.disabled === true)) continue;
     const col = parseCssColor(t.style.color);
     if (!col) continue;
-    const ws = t.worldScale || 1;
-    const cx = t.worldX + (t.w * ws) / 2, cy = t.worldY + (t.h * ws) / 2;
+    // Scroll lists retain rows beyond the viewport. Sample the visible ink,
+    // including partially clipped rows, against backdrops painted at that point.
+    const ink = intersectRects(t.worldRect, t.effectiveClipRect);
+    if (ink.x1 <= ink.x0 || ink.y1 <= ink.y0) continue;
+    const cx = (ink.x0 + ink.x1) / 2, cy = (ink.y0 + ink.y1) / 2;
     let bgLum = baseLum;
     for (const n of paintList) {
       if (n.paintIndex >= t.paintIndex) break; // paintList is paint-ordered
       if (n === t || n instanceof TextNode) continue;
       if (!n.mesh || !n.material || n.mesh.visible === false) continue;
-      const r = n.worldRect;
+      const r = intersectRects(n.worldRect, n.effectiveClipRect);
       if (cx < r.x0 || cx > r.x1 || cy < r.y0 || cy > r.y1) continue;
       const opacity = n.material.opacity ?? 1;
       if (opacity < 0.03) continue;

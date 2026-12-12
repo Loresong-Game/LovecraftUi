@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — The Beacon Relay</title>
-<!-- @demo   Press Q to choose a signal. Turn with A and D, then hold E to light three beacons before the fog arrives.
-     @shows  RadialMenu, BossBar, ArcGauge, CompassStrip, WorldAnchorLayer, OffscreenIndicator, InteractPrompt, InputPrompt, KeyGlyph, ActionBar, EldDragDrop, TitleCard, TextNode, UINode, QuadNode, NineSliceNode, ImageNode
+<!-- @demo   Light the first beacon, turn to the Bell Tower and choose Flame on the signal wheel. Light all three in 90 seconds.
+     @shows  Button, RadialMenu, BossBar, ArcGauge, CompassStrip, WorldAnchorLayer, OffscreenIndicator, InteractPrompt, InputPrompt, KeyGlyph, ActionBar, EldDragDrop, TitleCard, TextNode, UINode, QuadNode, NineSliceNode, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (orbit parked, wheel closed, timer cold) · ?assert=1 — the in-page suite titles its own PASS count · ?torture=1 / ?audit=1 / ?resize=1 — the orbit parks for every census -->
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -27,7 +27,7 @@ import * as THREE from 'three';
 import {
   Eldritch, RadialMenu, BossBar, ArcGauge, CompassStrip, WorldAnchorLayer,
   OffscreenIndicator, InteractPrompt, InputPrompt, KeyGlyph, ActionBar, EldDragDrop,
-  TitleCard, TextNode, UINode, QuadNode, ImageNode, NineSliceNode, COLORS, FONTS, hitTest,
+  TitleCard, Button, TextNode, UINode, QuadNode, ImageNode, NineSliceNode, COLORS, FONTS, hitTest,
 } from '../src/lovecraft-ui.js';
 
 import { clock, objective } from './shared/round.js';
@@ -362,15 +362,36 @@ place(wielded, function () { this.setPos(Math.round((engine.width - this.w) / 2)
 engine.layers.overlay.add(wielded);
 // a nested pick names its whole path ('lantern (lit)'); a root pick reads as before
 const relay = objective(engine, 336, resetRelay);
+const act = new Button('Light first beacon', { primary: true, minWidth: 242, height: 46, onClick: () => {
+  if (finished || wheel.isOpen) return;
+  if (Math.abs(delta()) > 14) {
+    rotate(delta());
+    return;
+  }
+  if (!lanternRaised && !selected) choose('lit');
+  if (ready()) lightBeacon();
+  else wheel.open(engine.width / 2, engine.height / 2);
+} });
+place(act, function () { this.setPos(Math.round((engine.width - this.w) / 2), Math.round(engine.height * .68)); });
+engine.layers.overlay.add(act);
+wheel.on('open', () => { act.visible = false; });
+wheel.on('close', () => { act.visible = !finished; });
 place(relay, function () { this.setPos(engine.width - this.w - 22, 19); });
 engine.layers.overlay.add(relay);
 function updateRelay(hint) {
   if (finished) return;
   anchors.refresh();
   const lm = current();
-  const turnHint = Math.abs(delta()) <= 14 ? '' : 'Turn ' + (delta() > 0 ? 'right (D)' : 'left (A)') + ' to ' + lm.bearing + '°. ';
-  relay.set((lanternRaised + 1) + ' / 3   ·   ' + lm.name, hint ||
-    turnHint + (selected === lm.signal ? 'Hold E to light the beacon.' : 'Open Q and choose ' + lm.label + '.'));
+  const away = Math.abs(delta()) > 14;
+  const match = selected === lm.signal;
+  const first = !lanternRaised && !selected;
+  const action = away ? 'Turn to ' + lm.name : first ? 'Light first beacon' : match ? 'Light beacon' : 'Open signal wheel';
+  if (act.label._text !== action) act.setText(action);
+  relay.set(lanternRaised + ' of 3 lit   ·   ' + lm.name, hint || (away ?
+    'Turn to ' + lm.name + ' or hold ' + (delta() > 0 ? 'D' : 'A') + ' to face ' + lm.bearing + '°.' :
+    first ? 'Light the first beacon to guide the ferry home. You’ll have 90 seconds to light all three.' :
+    match ? 'Signal ready. Click Light beacon or hold E.' :
+    'Choose ' + lm.label + ' on the signal wheel to activate this beacon.'));
 }
 function rotate(degrees) {
   if (finished) return;
@@ -385,6 +406,7 @@ function resetRelay() {
   selected = '';
   camA = turn = 0;
   finished = started = enraged = false;
+  act.visible = true;
   stam = 100;
   stamina.setValue(stam, { animate: false });
   boss.clearEnrage();
@@ -396,6 +418,7 @@ function resetRelay() {
 }
 function finish(won) {
   finished = true;
+  act.visible = false;
   anchors.refresh();
   if (won && !INSTRUMENTED) TitleCard.show({ title: 'Safe passage', hold: .8 });
   boss.clearEnrage();
@@ -450,7 +473,7 @@ engine.bus.on('pointerdown', (e) => {
 
 // ---- the page's named handles: handles, never coordinates ----
 window.__action = {
-  wheel, boss, lantern, wielded, choose, rotate, lightBeacon, resetRelay, relay,
+  act, wheel, boss, lantern, wielded, choose, rotate, lightBeacon, resetRelay, relay,
   stam: () => stam, sprinting: () => sprinting, raised: () => lanternRaised,
   sharedOpen: () => engine.radialShared?.isOpen === true, // the chain's wheel
   sharedFirst: () => engine.radialShared?.items?.[0]?.id ?? null,
@@ -790,6 +813,14 @@ if (!ASSERT) {
     ok('three signals bring the ferry home', finished && lanternRaised === 3 && relay.retry.visible);
     relay.retry.dispatch('click', {});
     ok('replay restores the first beacon', !finished && lanternRaised === 0 && boss.phase === 3);
+    act.dispatch('click', {});
+    ok('the first click lights a beacon', lanternRaised === 1 && act.label._text.includes('Bell Tower'));
+    act.dispatch('click', {});
+    ok('the next click faces the target', bearing() === 105 && act.label._text.includes('wheel'));
+    act.dispatch('click', {});
+    ok('the next action opens the signal wheel', wheel.isOpen);
+    wheel.close();
+    resetRelay();
     ok('the whole watch ran without a single page error', window.__errs.length === 0);
 
     const pre = document.createElement('pre');

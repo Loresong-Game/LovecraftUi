@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Binding</title>
-<!-- @demo   Use sliders or console commands to change the same character. Inspect a widget and save your window layout.
+<!-- @demo   Add 10 gold and watch the character total change. Move the Vitality slider to update both panels.
      @shows  Store, bind, bindText, bindEnabled, DevPanel, DebugConsole, DebugInspector, RadialMenu, EldWindow, Button, Slider, ToggleLabel, TextField, ProgressBar, VBox, TextNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, drain off) · ?assert=1 — the in-page suite titles its own PASS count -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -72,14 +72,14 @@ const block = (caption, control) => {
 // ---- The Vessel: reads the model ----
 let vessel = null;
 const vesselWin = EldWindow.create({
-  id: 'vessel', title: 'The Vessel', x: 30, y: 16,
+  id: 'vessel', title: 'Live character', x: 30, y: 16,
   content: (c, win) => {
     const name = new TextNode('', {
       font: FONTS.header, size: 14, smallCaps: true, letterSpacing: 1, color: COLORS.accent, shadow,
     });
     bindText(name, store, 'player.name');
     const level = new TextNode('', { size: 12, color: COLORS.textMuted, shadow });
-    bindText(level, store, 'player.level', (v) => `Circle ${v}`);
+    bindText(level, store, 'player.level', (v) => `Level ${v}`);
     const head = new VBox({ gap: 2 });
     head.add(name, level);
 
@@ -101,7 +101,7 @@ const vesselWin = EldWindow.create({
 // ---- The Hand: writes the same paths (two-way, loop-free) ----
 let hand = null;
 const handWin = EldWindow.create({
-  id: 'hand', title: 'The Hand', x: 420, y: 16,
+  id: 'hand', title: 'Edit character', x: 420, y: 16,
   content: (c, win) => {
     const edits = new ToggleLabel('Allow edits', {});
     bind(edits, store, 'ui.edits');
@@ -119,7 +119,7 @@ const handWin = EldWindow.create({
     const drain = new ToggleLabel('Drain vitality', {});
     bind(drain, store, 'cheats.drain');
 
-    const alms = new Button('Give 10 Gold', { minWidth: 140 });
+    const alms = new Button('Add 10 gold', { primary: true, minWidth: 140 });
     alms.on('click', () => store.set('gold', (store.get('gold') ?? 0) + 10));
 
     const root = new VBox({ padding: { t: 8, r: 8, b: 0, l: 8 }, gap: 10 }); // roots claim ink (law)
@@ -133,7 +133,7 @@ const handWin = EldWindow.create({
 const LAYOUT_KEY = 'eldritch-binding-layout';
 let ledger = null;
 const ledgerWin = EldWindow.create({
-  id: 'ledger', title: 'The Ledger', x: 790, y: 16,
+  id: 'ledger', title: 'Layout and tools', x: 790, y: 16,
   content: (c, win) => {
     let memory;
     const feedback = new TextNode('Move a window, then save.', { size: 13, color: COLORS.bone, shadow });
@@ -189,7 +189,7 @@ const row2 = TOP + vesselWin.h + TILE;
 
 // ---- the cheat panel (the F2 hotkey recalls it; the header click collapses) ----
 const cheats = DevPanel.fromSpec({
-  title: 'CHEATS — F2', hotkey: 'F2', x: 30, y: row2,
+  title: 'Debug controls   F2', hotkey: 'F2', x: 30, y: row2,
   fields: [
     { type: 'readout', label: 'Vitality', path: 'player.hp' },
     { type: 'slider', label: 'Set vitality', path: 'player.hp', min: 0, max: 100, step: 1 },

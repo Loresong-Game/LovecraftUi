@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — The Crossing · Menus and saves</title>
-<!-- @demo   Choose a difficulty and save a voyage in one of three slots. Pause, resume and unlock practice routes.
+<!-- @demo   Choose Start or load voyage and pick a save slot. Pause at sea, then resume your trip from the menu.
      @shows  MenuScreen, MenuList, TitleCard, SaveSlotList, LevelSelectGrid, CreditsScroller, RadialMenu, EldWindow, EldPopup, EldToast, Button, TextNode, UINode, QuadNode, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, no boot card) · ?assert=1 — the in-page suite titles its own PASS count -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -176,7 +176,7 @@ function titleMenu() {
     // one is sealing a game in progress - which is the whole point of a pause menu.
     scrimOpacity: 0.34,
     items: [
-      { label: 'Voyages', onSelect: () => savePicker() },
+      { label: 'Start or load voyage', onSelect: () => savePicker() },
       { label: 'Difficulty', onSelect: () => ms.push({
         title: 'Difficulty',
         items: ['Merciful', 'Fair', 'Merciless'].map((d) => ({
@@ -266,7 +266,7 @@ function pauseMenu(gameWin) {
     offPause = engine.focus.pushEscape(() => pauseMenu(gameWin));
   };
   const ms = new MenuScreen({
-    title: 'A HELD BREATH',
+    title: 'PAUSED',
     items: [
       { label: 'Resume', onSelect: resume },
       { label: 'Level Select', onSelect: () => { ms.dispose(); levelSelect(); } },

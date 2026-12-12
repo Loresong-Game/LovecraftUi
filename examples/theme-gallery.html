@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Theme Gallery</title>
-<!-- @demo   Compare three themes at four scales, change colors and texture seeds, then copy the setup code.
+<!-- @demo   Choose Brass or Aether to preview a theme. Edit its colors, apply them and copy the JavaScript.
      @shows  Eldritch, brass, aether, EldWindow, SegmentedControl, Button, TextField, ToggleLabel, Slider, Select, ProgressBar, KeyGlyph, ActionSlot, RadialMenu, TextNode, UINode, QuadNode, COLORS, FONTS
      @params ?theme=brass|aether (boot straight into a preset) · ?scale=1.25|1.5|2 (boot at a uiScale step) · ?freeze=1 — bit-stable snapshot boot · ?assert=1 — the in-page suite titles its own PASS count -->
 <link rel="stylesheet" href="shared/game.css">
@@ -134,13 +134,13 @@ function boot() {
 
   // ---- the widget wall: one of the usual suspects per family ----
   const fitting = EldWindow.create({
-    title: 'The Fitting Room', width: 380, height, x: compact ? Math.round((engine.width - 380) / 2) : left, y: top,
+    title: 'Live preview', width: 380, height, x: compact ? Math.round((engine.width - 380) / 2) : left, y: top,
     content: (c) => {
-      const b = new Button('Commission', { onClick: () => {
-        EldToast.show({ title: 'Order placed', message: t.value || se.value, icon: 'shield', duration: 3 });
+      const b = new Button('Preview', { onClick: () => {
+        EldToast.show({ title: 'Sample notification', message: t.value || se.value, icon: 'shield', duration: 3 });
       } });
       b.setPos(10, 10);
-      const t = new TextField({ placeholder: 'Inscription…', width: 168 });
+      const t = new TextField({ placeholder: 'Notification text…', width: 168 });
       t.setPos(162, 12);
       const tg = new ToggleLabel('Gilded fittings', { checked: true });
       tg.setPos(12, 64);
@@ -174,7 +174,7 @@ function boot() {
   let cutting = null; // { snip, win } — the suite reads the paste line's live geometry
   // ---- The Cutting Room: token overrides + the seed scrubber + the paste line ----
   const editor = EldWindow.create({
-    title: 'The Cutting Room', width: 400, height, x: compact ? Math.round((engine.width - 400) / 2) : left + 780, y: top,
+    title: 'Edit theme', width: 400, height, x: compact ? Math.round((engine.width - 400) / 2) : left + 780, y: top,
     content: (c, winRef) => {
       let y = 6;
       for (const [token, label] of EDITABLE) {
@@ -205,7 +205,7 @@ function boot() {
       y += 46;
       // a re-theme is destroy + init by design (tokens are read at BAKE time), so the
       // apply is explicit - this button is the operation, not a driver for it
-      const apply = new Button('Apply', { minWidth: 92, onClick: () => setTimeout(rebuild, 0) });
+      const apply = new Button('Apply', { primary: true, minWidth: 92, onClick: () => setTimeout(rebuild, 0) });
       apply.setPos(4, y);
       const reset = new Button('Reset', { minWidth: 92,
         onClick: () => { custom = { colors: {}, seedOffset: 0 }; setTimeout(rebuild, 0); },

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Lattices of Fate</title>
-<!-- @demo   Build a character with 25 points. Compare your bonuses across three disciplines and refund ranks to try another path.
+<!-- @demo   Click a gold frame to learn a skill and see its bonus. Spend five points in a tree to unlock the next row.
      @shows  Eldritch, TalentPanes, RadialMenu, EldPopup, EldTooltip, UINode, QuadNode, TextNode, runAudit, hitTest, COLORS, FONTS
      @params ?freeze=1 — bit-stable snapshot boot; ?assert=1 — the in-page suite titles its own PASS count -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -122,7 +122,7 @@ const panes = new TalentPanes({
 engine.layers.background.add(panes);
 
 // ---- the chrome ----
-const header = heading('Lattices of Fate');
+const header = heading('Skill trees');
 const names = [WARD, BLADE, GAZE].map(({ name }) => {
   const ink = new TextNode(name, { font: displayFace, size: 29, color: COLORS.bone, shadow: SHADOW });
   engine.layers.background.add(ink);
@@ -131,7 +131,7 @@ const names = [WARD, BLADE, GAZE].map(({ name }) => {
 // STYLE 1a.1: the caption names the VERBS, because the old wall left it unclear
 // what clicking anything would do.
 const caption = new TextNode(
-  'Spend 25 points. Click to learn, right-click to refund. Every 5 points in a tree unlock a tier.',
+  'Click a gold frame to learn. Right-click to refund. Spend 5 points in a tree to unlock the next row.',
   { size: 14, color: COLORS.textMuted, shadow: SHADOW, maxWidth: 860, ellipsis: true });
 engine.layers.background.add(header, caption);
 
@@ -159,9 +159,11 @@ chrome.onLayout = function () {
   const SW = 24;
   const totals = bonuses.map(([tree, stat, base], i) => {
     const branch = panes.pane(['ward', 'blade', 'gaze'][i]);
-    return stat + ' ' + (base + tree.talents.reduce((n, skill) => n + skill.bonus * branch.getRank(skill.id), 0));
+    const gain = tree.talents.reduce((n, skill) => n + skill.bonus * branch.getRank(skill.id), 0);
+    names[i].setText(tree.name + '   ·   ' + stat + ' ' + (base + gain));
+    return stat + ' +' + gain;
   });
-  summary.setText(totals.join('     ·     '));
+  summary.setText('Bonuses    ' + totals.join('     ·     '));
   summary.setPos(g.W - summary.w - 28, 64);
   const keyWidth = LEGEND.reduce((n, l) => n + SW + 6 + l.text.w + 22, legendTitle.w + 14);
   legendTitle.setPos(g.W - keyWidth - 6, 29);
@@ -391,7 +393,7 @@ if (ASSERT) {
     ground.onActivate();
     await wait(60);
     ok('ground: the sample build spends five points and raises vitality',
-      ground.isOpen === false && panes.points === 20 && sciWard.getRank('ward') === 5 && summary._text.includes('Vitality 115'));
+      ground.isOpen === false && panes.points === 20 && sciWard.getRank('ward') === 5 && summary._text.includes('Vitality +15') && names[0]._text.includes('Vitality 115'));
     panes.restore(snap); // the boot build back for the shot below
 
     // keyboard parity: a focused plate learns on Enter through the same path

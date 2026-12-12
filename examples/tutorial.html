@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Tutorial</title>
-<!-- @demo   Follow the spotlights to bind a ward, then restock the tray and try another sigil.
+<!-- @demo   Choose Begin the Tour and follow the spotlights to craft a ward. Restock the tray to try another sigil.
      @shows  TutorialSequencer, Spotlight, Coachmark, EldWindow, ItemGrid, ProgressBar, EventLog, RadialMenu, Button, Slider, Select, TextNode, UINode, QuadNode
      @params ?freeze=1 — bit-stable snapshot boot (no beacon) · ?assert=1 — the in-page suite titles its own PASS count -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -145,11 +145,11 @@ function bindWard() {
 dread.on('change', () => wardBar.setValue(dread.value));
 
 // ---- the page's own chrome: a status line + restart, OUTSIDE the tour ----
-const status = new TextNode('The Guiding Hand awaits.', { size: 12, color: COLORS.textMuted, shadow });
+const status = new TextNode('Learn to craft a ward in 6 steps.', { size: 12, color: COLORS.textMuted, shadow });
 status.setPos(340, 36);
 engine.layers.background.add(status);
 
-const restart = new Button('Begin the Tour', { onClick: () => startTour() });
+const restart = new Button('Begin the Tour', { primary: true, onClick: () => startTour() });
 restart.setPos(580, 24);
 engine.layers.background.add(restart);
 

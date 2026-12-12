@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Interactive Demo</title>
-<!-- @demo   Jump to a control, try a spell or open a character sheet. Follow a widget into the game that uses it.
+<!-- @demo   Choose Open the Door and confirm to open the vault. Drag its title bar to move the window.
      @shows  EldWindow, EldPopup, EldDragDrop, EldTooltip, EldEvents, Button, IconButton, TextField, Toggle, Radio, Slider, Select, ProgressBar, EventLog, Table, UnitFrame, Minimap, QuestTracker, CharacterPanel, SettingsPanel, Globe, CastBar, RadialMenu, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, pinned clock) · ?assert=1 — the in-page suite titles its own PASS count · ?scroll=N — pre-scroll the page N px · ?spawn=1 — open the spawn-window showcase · ?shrink=1 — shrink the settings window to force both scrollbars · ?spawnchar=1 — open the character panel window · ?gamepad=1 — show the controller hint overlay -->
 
@@ -223,20 +223,20 @@ const launchers = section('Windows and dialogs', 230,
   'Drag a title bar to move a window. Resize from an edge, or minimize to the taskbar.');
 {
   const c = card(launchers, 0, launchers.bodyY, 348, 146, 'Confirm an action');
-  const b1 = new Button('Open the Door', {
+  const b1 = new Button('Open the Door', { primary: true,
     onClick: () => EldPopup.show({
-      title: 'Confirm Action',
-      message: 'The hinges have not turned in three centuries. Are you sure you want to proceed? This cannot be undone.',
-      onOkay: () => EldEvents.log('Popup OK clicked'),
-      onCancel: () => EldEvents.log('Popup Cancel clicked'),
+      title: 'Open the door?',
+      message: 'Open the vault to see what is inside.',
+      onOkay: () => { createReliquary(); EldToast.show({ title: 'Vault opened', message: 'Drag the new window by its title bar.' }); },
+      onCancel: () => EldToast.show({ title: 'The vault stays closed' }),
     }),
   });
   const b2 = new Button('Burn the Grimoire', {
     onClick: () => EldPopup.show({
       title: 'Destroy Grimoire',
       message: 'Permanently burn this grimoire and every secret bound within?',
-      onOkay: () => EldEvents.log('Grimoire burned!'),
-      onCancel: () => EldEvents.log('Burning cancelled'),
+      onOkay: () => { EldToast.show({ title: 'Grimoire burned', message: 'The library has one fewer book.' }); EldEvents.log('Grimoire burned!'); },
+      onCancel: () => EldToast.show({ title: 'Book saved' }),
     }),
   });
   for (const [i, button] of [b1, b2].entries()) {
@@ -644,7 +644,7 @@ function openForbiddenSciences() {
     { value: 'priest', label: 'Priest of Dagon' }, { value: 'hybrid', label: 'Deep Hybrid' },
   ], width: 240, onChange: (v, l) => EldEvents.log(`Calling selected: ${l}`, 'SELECT') });
   sel.setPos(16, y); y += 46;
-  const db = new Button('Ring the Bell', { onClick: () => EldEvents.log('The bell tolls once.', 'CLICK') });
+  const db = new Button('Ring the Bell', { onClick: () => { EldEvents.log('The bell tolls once.', 'CLICK'); EldToast.show({ title: 'Bell rung', message: 'One entry added to the event log.' }); } });
   db.setPos(16, y);
   c1.add(tf, volLabel, sl, tg, sel, db);
 

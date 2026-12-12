@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Strategy HUD</title>
-<!-- @demo   Press E to rally at the bell. Hold off three waves with recruits, research and repairs.
-     @shows  SelectionMarquee, CommandCard, BuildQueue, TacticalMap, TalentPanes, ResourceBar, SpeedControl, RadialMenu, EldNotify, EldWindow, EldTooltip, EventLog, VBox, TextNode, UINode, QuadNode, COLORS, ImageNode
+<!-- @demo   Click Rally at the bell to bring your defenders together. Recruit more and repair the tower to survive three waves.
+     @shows  Button, SelectionMarquee, CommandCard, BuildQueue, TacticalMap, TalentPanes, ResourceBar, SpeedControl, RadialMenu, EldNotify, EldWindow, EldTooltip, EventLog, VBox, TextNode, UINode, QuadNode, COLORS, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, the tide holds, seeded log) · ?assert=1 — the in-page suite titles its own PASS count · ?torture=1 / ?audit=1 / ?resize=1 — the page parks its own clock for each instrument, so a drifting token can never race the hover/press sample or the census -->
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -25,7 +25,7 @@ console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a
 <script type="module">
 import * as THREE from 'three';
 import {
-  Eldritch, SelectionMarquee, CommandCard, BuildQueue, TacticalMap, TalentPanes,
+  Button, Eldritch, SelectionMarquee, CommandCard, BuildQueue, TacticalMap, TalentPanes,
   ResourceBar, SpeedControl, RadialMenu, EldNotify, EldWindow, EldTooltip, EventLog,
   VBox, TextNode, UINode, QuadNode, ImageNode, runAudit, hitTest, COLORS,
 } from '../src/lovecraft-ui.js';
@@ -606,28 +606,29 @@ const card = new CommandCard({
   cols: 4,
   onCommand: (v, e) => {
     if (battle.done) return;
-    begin();
+    if (e.id === 'raze' && battle.health === 5) return feedback('The bell is undamaged. Repairs cost 120 essence after a hit.');
     if (e.id === 'raise') {
       if (pending.length >= 5) return EldNotify.send({ channel: 'toast', title: 'Queue full' });
-      if (!spend(50)) return;
+      if (!spend(50)) return feedback('Recruiting costs 50 essence. More arrives every 4 seconds.');
+      begin();
+      feedback('One defender queued. Watch the training bar at the lower left.');
       pending.push({ id: 'ghoul', icon: 'deathkiss', cost: 50 });
       queue.setQueue(pending);
       EldNotify.send({ channel: 'log', title: 'A ghoul is called for.' });
       return;
     }
     if (e.id === 'raze') {
-      if (battle.health >= 5 || !spend(120)) return;
+      if (!spend(120)) return feedback('You need 120 essence to repair the bell.');
+      begin();
       battle.health = Math.min(5, battle.health + 2);
-      describe();
+      feedback('Spent 120 essence to restore the bell.');
       return;
     }
-    if (e.id === 'rally') {
-      orderTo(livingAllies(), BELL.x, BELL.y + 120);
-      map.ping(BELL.x, BELL.y);
-      EldNotify.send({ channel: 'log', title: 'Command: rally to the bell.' });
-      return;
-    }
-    if (purse.dread < 50 || battle.freeze) return;
+    if (e.id === 'rally') return rallyAtBell();
+    if (battle.freeze) return feedback('Enemies are already frozen.');
+    if (purse.dread < 50) return feedback('Freeze costs 50 dread. More arrives every 4 seconds.');
+    begin();
+    feedback('Spent 50 dread. Enemies stop for 7 seconds.');
     battle.freeze = 7;
     purse.dread -= 50;
     dreadChip.setValue(purse.dread);
@@ -690,10 +691,10 @@ if (FROZEN) {
 // The legend is LIVE: each line ticks itself off when you actually do the thing, so
 // the panel is a tutorial that reads the game rather than three static bullets.
 const OBJECTIVES = [
-  { id: 'muster', text: 'Take a group: drag across empty ground.' },
-  { id: 'order', text: 'Send them: right-click where they should stand.' },
-  { id: 'raise', text: 'Raise a ghoul from the tithe (Q).' },
-  { id: 'bell', text: 'E rallies all. W repairs the bell for 120.' },
+  { id: 'muster', text: 'Drag around green defenders to select them.' },
+  { id: 'order', text: 'Right-click the map to move your selection.' },
+  { id: 'raise', text: 'Recruit a defender for 50 essence.' },
+  { id: 'bell', text: 'Rally everyone at the bell.' },
 ];
 const objectiveNodes = new Map();
 function tickObjective(id) {
@@ -708,7 +709,7 @@ function tickObjective(id) {
   }
 }
 const ordersWin = EldWindow.create({
-  title: 'Field Orders', x: 24, y: 84,
+  title: 'Optional orders', x: 24, y: 84,
   content: (c) => {
     const root = new VBox({ padding: { t: 8, r: 8, b: 0, l: 8 }, gap: 6, minW: 330 }); // roots claim ink (law)
     for (const o of OBJECTIVES) {
@@ -785,19 +786,43 @@ import { objective, clock } from './shared/round.js';
 let waveNo = 0;
 const battle = { active: false, health: 5, done: false, freeze: 0 };
 const goal = objective(engine, 408, reset);
+function rallyAtBell() {
+  if (battle.done) return;
+  begin();
+  orderTo(livingAllies(), BELL.x, BELL.y + 120);
+  feedback('Green defenders are moving to the bell. They intercept red enemies automatically.');
+  map.ping(BELL.x, BELL.y);
+  EldNotify.send({ channel: 'log', title: 'Defenders called to the bell.' });
+}
+const rally = new Button('Rally at the bell', { primary: true, minWidth: 218, height: 44, onClick: rallyAtBell });
+engine.layers.background.add(rally);
+let note = '', noteTime = 0;
+function feedback(text) {
+  note = text;
+  noteTime = 4;
+  describe();
+}
 engine.layers.background.add(goal);
 function describe() {
-  const label = 'Wave ' + waveNo + '/3   ·   Bell ' + battle.health + '/5';
+  rally.visible = !battle.active && !battle.done;
+  const label = (waveNo ? 'Wave ' + waveNo + ' of 3' : 'First wave') + '    ·    Bell health ' + battle.health + '/5';
   if (battle.done) {
     goal.set(battle.health ? 'Dawn over the coast' : 'The bell fell silent', label, true);
     return;
   }
-  goal.set(battle.active ? label + (waveNo < 3 ? '    ·    Next in ' + Math.ceil(23 - tideAcc) + ' s' : '') : 'Defend the bell for three waves',
-    battle.active ? 'Q recruits. W repairs. Stillness freezes the tide for 50 dread. Research speeds training and income.' :
-    'Press E to rally everyone at the bell and start. Intercept red markers before they reach the line.');
+  const advice = battle.health <= 3 ? 'Repair the bell for 120 essence. Each repair adds up to 2 health.' :
+    'Recruit for 50 essence. New defenders run to the bell. Freeze stops enemies for 7 seconds.';
+  goal.set(battle.active ? label + (waveNo < 3 ? '    ·    Next in ' + Math.ceil(23 - tideAcc) + ' s' : '') : 'Keep the bell standing for 3 waves',
+    noteTime ? note : battle.active ? advice :
+    'Rally your green defenders at the bell. They stop red enemies before they can damage it.');
 }
 function begin() {
-  if (!battle.done && !battle.active) { battle.active = true; describe(); }
+  if (!battle.done && !battle.active) {
+    if (!rate) speed.setValue(1, { silent: false });
+    battle.active = true;
+    tideAcc = 15;
+    describe();
+  }
 }
 function reset() {
   for (const u of units.splice(0)) { u.q.dispose(); u.ring.dispose(); }
@@ -813,7 +838,7 @@ function reset() {
   queue.setProgress(0);
   card.setCommandDisabled('still', true);
   card.disabled = queue.disabled = false;
-  waveNo = tideAcc = incomeAcc = fightAcc = grind = 0;
+  waveNo = tideAcc = incomeAcc = fightAcc = grind = noteTime = 0;
   for (const o of OBJECTIVES) {
     o.done = false;
     const n = objectiveNodes.get(o.id);
@@ -841,8 +866,8 @@ function tideRises() {
   map.ping(at.x, at.y);
   EldNotify.send({
     channel: 'banner', priority: 9,
-    title: 'THE TIDE ANSWERS',
-    message: `Shapes come ashore, wave ${waveNo}.`,
+    title: 'WAVE ' + waveNo + ' OF 3',
+    message: 'Red enemies are approaching the bell.',
   });
   EldNotify.send({ channel: 'log', title: `Wave ${waveNo} makes the shingle.` });
   for (let i = 0; i < 2 + waveNo; i++) {
@@ -863,6 +888,7 @@ clock(engine, (dtRaw) => {
 
 function stepWorld(dt) {
   if (!battle.active || battle.done) return;
+  noteTime = Math.max(0, noteTime - dt);
   battle.freeze = Math.max(0, battle.freeze - dt);
   const research = talents.pane('sciences');
   const income = research.getRank('tithe') + research.getRank('ledger') + research.getRank('hymn');
@@ -949,8 +975,10 @@ const coastTitle = heading('The War Table');
 const essenceName = caption('Essence'), dreadName = caption('Dread');
 const researchButton = panelButton('Research', techWin);
 const logButton = panelButton('War log', warlog);
-const queueTitle = caption('Build queue'), commandTitle = caption('Orders');
-engine.layers.background.add(coastTitle, essenceName, dreadName, logButton, researchButton, queueTitle, commandTitle);
+const queueTitle = caption('Training queue');
+const commands = ['Recruit', 'Repair', 'Rally', 'Freeze'].map(text => caption(text));
+engine.layers.background.add(coastTitle, essenceName, dreadName, logButton, researchButton, queueTitle, ...commands);
+window.__strategy.rally = rally;
 window.__strategy.researchButton = researchButton;
 const hud = new UINode({ name: 'hud-chrome' });
 engine.layers.background.add(hud);
@@ -982,7 +1010,8 @@ hud.onLayout = function () {
   map.setPos(W - map.w - 16, H - map.h - 26);
   warlog.setPos(16, H - queue.h - 26 - warlog.h - 34);
   queueTitle.setPos(queue.x, queue.y - queueTitle.h - 5);
-  commandTitle.setPos(card.x, card.y - commandTitle.h - 5);
+  commands.forEach((label, i) => label.setPos(card.x + 40 + 62 * i - Math.round(label.w / 2), card.y - 22));
+  rally.setPos(goal.x, goal.y + goal.h + 9);
   if (!techWin.userPlaced) {
     // Keep research between the header controls and the command shelf.
     techWin.setPos(
@@ -1133,6 +1162,11 @@ if (ASSERT) {
     ok('the tide raises the banner and lands enemies on the shingle',
       EldNotify._banner != null && units.some((u) => u.side === 'enemy'));
 
+    reset();
+    card._plates.get('raze').dispatch('click', {});
+    ok('repair at full health keeps the clock stopped', !battle.active && purse.essence === 320);
+    rally.dispatch('click', {});
+    ok('rally starts the defense and gives feedback', battle.active && !rally.visible && noteTime > 0);
     reset();
     engine.bus.emit('keydown', { key: 'e' });
     for (let i = 0; i < 900; i++) {

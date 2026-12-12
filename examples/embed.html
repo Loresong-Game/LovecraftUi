@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Embedded</title>
-<!-- @demo   Remove and restore the interface over a moving harbor. Try scrolling the event log and the surrounding page.
+<!-- @demo   Add a log entry, then remove and restore the interface. The log resets while the harbor keeps moving.
      @shows  EldWindow, Button, EldTooltip, EventLog, EldEvents, VBox, RadialMenu
      @params ?freeze=1 — bit-stable snapshot boot (static underlay, seeded log) · ?assert=1 — the scripted acceptance suite titles its own PASS count -->
 <link rel="stylesheet" href="shared/game.css">
@@ -56,9 +56,9 @@ console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a
 <div id="stage"><canvas id="under" width="960" height="600"></canvas></div>
 <div class="copy">
   <h2>One viewport, two canvases</h2>
-  <p>The page paints the harbor. LovecraftUI draws the ledger on a transparent canvas above it.
-  Scroll over the ledger to read earlier entries, then scroll over the water to move the page.</p>
-  <p>Right-click the harbor to open the ledger menu. Use Remove UI to destroy the interface
+  <p>The page paints the harbor. LovecraftUI draws the log on a transparent canvas above it.
+  Scroll over the log to read earlier entries, then scroll over the water to move the page.</p>
+  <p>Right-click the harbor to open the log menu. Use Remove UI to destroy the interface
   and Restore UI to start a fresh session in the same frame.</p>
   <a href="index.html">Return to the showcases</a>
 </div>
@@ -137,11 +137,12 @@ function boot() {
   });
   hideEmptyTaskbar(Eldritch.engine);
   win = EldWindow.create({
-    title: 'Ledger in Exile', x: 60, y: 60,
+    title: 'Event log', x: 60, y: 60,
     content: (c) => {
-      const b = new Button('Inscribe a Record', { onClick: () => EldEvents.log('The page accepts the ink.') });
+      let count = 0;
+      const b = new Button('Add log entry', { primary: true, onClick: () => EldEvents.log('New entry ' + (++count) + ' added to the log.') });
       b.name = 'embed-button';
-      EldTooltip.attach(b, { title: 'The Ledger', desc: 'Every record outlives its writer.' });
+      EldTooltip.attach(b, { title: 'Add log entry', desc: 'Append a message to the window below.' });
       const log = new EventLog({ width: 340, height: 180 });
       const root = new VBox({ padding: 6, gap: 8 });
       root.add(b, log);

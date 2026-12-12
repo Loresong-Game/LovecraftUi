@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Social HUD</title>
-<!-- @demo   Run a ready check. Find substitutes for missing party members, whisper to a guildmate and check again.
+<!-- @demo   Invite two substitutes, then choose Ask everyone. The party portraits show who’s ready.
      @shows  PartyPanel, Table, ChatBox, Select, EldWindow, EldContextMenu, EldPopup, RadialMenu, Button, TextNode, UINode, QuadNode
      @params ?freeze=1 — bit-stable snapshot boot (sim parked, fixed cast) · ?assert=1 — the in-page suite titles its own PASS count -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -228,37 +228,61 @@ const readyBtn = new Button('Ready Check', {
 readyBtn.setPos(120, 10);
 engine.layers.background.add(readyBtn);
 import { plate } from './shared/round.js';
-const brief = plate(engine, 414, 110, 'party-status');
+const brief = plate(engine, 414, 162, 'party-status');
 brief.setPos(300, 102);
-const summary = new TextNode('', { size: 15, color: COLORS.bone, shadow, maxWidth: 376, multiline: true });
-const fill = new Button('Find substitutes', { onClick: () => {
+const partyTitle = new TextNode('', { size: 19, weight: 'bold', color: COLORS.accent, shadow });
+const summary = new TextNode('', { size: 15, color: COLORS.bone, shadow, maxWidth: 374, multiline: true, lineHeight: 20 });
+const fill = new Button('Find substitutes', { primary: true, onClick: () => {
+  if (readyClock) return;
+  if (party.members.length === 5 && party.members.every(m => m.state === 'alive')) {
+    if (party.members.every(m => party.readyState(m.id) === 'yes')) {
+      party.setMembers(PARTY_SEED.map(m => ({ ...m })));
+      reviewParty();
+    } else beginReadyCheck();
+    return;
+  }
+  const joined = [];
   for (const m of [...party.members]) if (m.state !== 'alive' && m.id !== 'you') removeFromGroup(m);
   for (const soul of guild) {
     if (party.members.length >= 5) break;
-    if (soul.online && !PARTY_SEED.some(m => m.name === soul.name) && !party.members.some(m => m.name === soul.name)) inviteToGroup(soul);
+    if (soul.online && !PARTY_SEED.some(m => m.name === soul.name) && !party.members.some(m => m.name === soul.name)) {
+      inviteToGroup(soul);
+      joined.push(soul.name);
+    }
   }
-  beginReadyCheck();
+  reviewParty();
+  if (joined.length && party.members.length === 5) summary.setText(joined.join(' and ') + ' joined. Ask all five players to confirm they’re ready.');
 } });
-summary.setPos(14, 12);
-fill.setPos(14, 56);
-brief.add(summary, fill);
+partyTitle.setPos(18, 14);
+summary.setPos(18, 48);
+fill.setPos(18, 106);
+brief.add(partyTitle, summary, fill);
 engine.layers.background.add(brief);
 function reviewParty(checked = false) {
   if (!checked) { party.clearReadyCheck(); readyClock = null; }
-  const blockers = party.members.filter(m => m.state !== 'alive');
-  const full = party.members.length === 5 && !blockers.length;
-  fill.visible = !full;
-  const result = blockers.map(m => m.name + ' (' + m.state + ')').join(', ');
-  summary.setText((checked ? 'Ready ' + party.members.filter(m => party.readyState(m.id) === 'yes').length + '/5. ' : 'Assemble five for the crossing. ') +
-    (result || (full ? checked ? 'All aboard.' : 'Run a ready check.' : 'Invite online guild members.')));
-  if (checked) sysline(summary._text);
+  const available = party.members.filter(m => m.state === 'alive').length;
+  const full = available === 5;
+  const yes = party.members.filter(m => party.readyState(m.id) === 'yes').length;
+  const complete = checked && yes === 5;
+  partyTitle.setText(complete ? 'All 5 players are ready!' : full ? 'Party full   ·   5 / 5' : 'Form a party   ·   ' + available + ' / 5 available');
+  fill.setDisabled(false);
+  fill.setPrimary(!complete);
+  fill.setText(complete ? 'Reset party' : full ? 'Ask everyone' : 'Invite ' + (5 - available) + (available === 4 ? ' substitute' : ' substitutes'));
+  summary.setText(complete ? 'The party can leave. Right-click a party member to whisper or change the leader.' :
+    full ? 'Everyone is online. Run a ready check to see who can leave now.' :
+    'Replace unavailable players with online guildmates. Your current teammates stay in the group.');
+  if (checked) sysline(yes + '/5 ready. ' + summary._text);
 }
 reviewParty();
 function beginReadyCheck() {
+  if (readyClock) return;
   party.beginReadyCheck();
   party.setReady('you', true); // the caller stands ready by asking
   sysline('Ready check begun.');
-  summary.setText('Waiting for the party…');
+  partyTitle.setText('Checking who is ready…');
+  summary.setText('Watch the replies beside the portraits on the left.');
+  fill.setText('Waiting for replies');
+  fill.setDisabled(true);
   readyClock = { t: 0, answered: new Set(['you']) };
   if (INSTRUMENTED) answer(5);
 }
@@ -907,6 +931,8 @@ if (!ASSERT) {
       dup.dispose();
     }
 
+    fill.dispatch('click', {});
+    ok('substitution shows the full party before asking', party.members.length === 5 && fill.label._text === 'Ask everyone');
     fill.dispatch('click', {});
     ok('substitutes can complete the ready check', party.members.length === 5 && party.members.every(m => party.readyState(m.id) === 'yes'));
     ok('close: no errors reached the console across the whole run', window.__errs.length === 0);

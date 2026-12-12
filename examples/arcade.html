@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Arcade</title>
-<!-- @demo   Swap adjacent stones and chain cascades. Bank 400 points or risk the remaining moves to earn more stars.
+<!-- @demo   Click the two outlined stones to swap them. Match three in a row and bank 400 points to win.
      @shows  ScoreTally, LevelSelectGrid, StarRating, BigTimer, attachBadge, FloatText, RadialMenu, Button, TextNode, UINode, QuadNode, NineSliceNode
      @params ?freeze=1 — bit-stable snapshot boot (board parked, tally hidden) · ?pose=win with ?freeze=1 — completed score tally · ?assert=1 — the in-page suite titles its own PASS count -->
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
@@ -436,6 +436,9 @@ function resolveTurn() {
     rules.setText('No moves available. Board shuffled for free.');
   }
   finishBtn.setDisabled(score < 400);
+  finishBtn.setPrimary(score >= 400);
+  if (score >= 400) instruction.setText('You won! Bank your score or keep playing for stars.');
+  else instruction.setText('Choose two neighboring stones to swap.');
   if (!INSTRUMENTED && !rail.visible) clock.start();
 }
 
@@ -446,8 +449,10 @@ function trySwap(a, b) {
   if (moves <= 0 || state.ended || filmRunning) return false;
   const ar = a._r, ac = a._c, br = b._r, bc = b._c;
   [cells[ar][ac], cells[br][bc]] = [cells[br][bc], cells[ar][ac]];
+  markSwap();
   const runs = findRuns(cells);
   if (!runs.size) {
+    instruction.setText('No match. Try another pair. You kept your move.');
     [cells[ar][ac], cells[br][bc]] = [cells[br][bc], cells[ar][ac]]; // no match: revert
     bounce(a, b);
     return false;
@@ -493,6 +498,8 @@ for (let r = 0; r < SIZE; r++) {
       if (board.closest((n) => n.disabled === true)) return;
       if (filmRunning) return; // a swap landing mid-cascade would tear the film
       if (!picked) {
+        instruction.setText('Now click the stone above, below or beside it.');
+        markSwap(gem);
         picked = gem;
         gem.fxScale = 1.12; // the picked stone rises
         return;
@@ -501,11 +508,15 @@ for (let r = 0; r < SIZE; r++) {
       prev.fxScale = 1;
       picked = null;
       if (!adjacent(prev, gem) && prev !== gem) {
+        markSwap(gem);
         picked = gem; // a far click re-picks instead of scolding
         gem.fxScale = 1.12;
         return;
       }
-      trySwap(prev, gem);
+      if (prev === gem) {
+        markSwap();
+        instruction.setText('Choose two neighboring stones to swap.');
+      } else trySwap(prev, gem);
     });
     stones.push(gem);
     board.add(gem);
@@ -514,10 +525,39 @@ for (let r = 0; r < SIZE; r++) {
 cells = freshGrid();
 paintBoard();
 const shrineTitle = heading('Tide Stones');
-const rules = caption('Match three · 400 points to win');
+const rules = caption('Line up 3 matching stones to score.');
+const instruction = caption('Click the two outlined stones to swap them.');
+place(instruction, function () { this.setPos(board.x + Math.round((board.w - this.w) / 2), board.y + board.h + 66); });
+engine.layers.overlay.add(instruction);
+const outlines = [COLORS.quest, COLORS.quest].map(color => {
+  const mark = new UINode({ name: 'swap-hint' });
+  mark.setSize(CELL - 4, CELL - 4);
+  for (const rect of [[0,0,mark.w,3], [0,mark.h-3,mark.w,3], [0,0,3,mark.h], [mark.w-3,0,3,mark.h]]) {
+    const edge = new QuadNode({ color });
+    edge.setRect(...rect);
+    mark.add(edge);
+  }
+  board.add(mark);
+  return mark;
+});
+function markSwap(...gems) {
+  outlines.forEach((mark, i) => {
+    const gem = gems[i];
+    mark.visible = !!gem;
+    if (gem) mark.setPos(gem.x - 2, gem.y - 2);
+  });
+}
+function previewMove(mv) {
+  if (!mv) return markSwap();
+  if (picked) picked.fxScale = 1;
+  picked = null;
+  markSwap(stoneAt(...mv.a), stoneAt(...mv.b));
+  instruction.setText('Click the two outlined stones to swap them.');
+}
+previewMove(findLegalMove(cells));
 shrineTitle.setPos(28, 18);
 rules.setPos(28, 22 + shrineTitle.h + 8);
-const goal = caption('12 moves   ·   90 seconds from your first match');
+const goal = caption('Reach 400 points in 12 moves or less.');
 const targetStars = caption('Stars at 400, 600 and 900 points');
 goal.setPos(28, rules.y + 26);
 targetStars.setPos(28, goal.y + 23);
@@ -569,6 +609,7 @@ const showHint = () => {
   if (hints === 0) hintBtn.setDisabled(true); // the satchel runs dry
   // the hint PROVES its move: the solver's first legal swap, both stones pulsed
   state.lastHint = mv;
+  previewMove(mv);
   for (const [r, c] of [mv.a, mv.b]) {
     const s = stoneAt(r, c);
     if (!s) continue;
@@ -596,6 +637,8 @@ engine.layers.overlay.add(tally);
 function rankFor(total) { return total >= 1200 ? 'S' : total >= 800 ? 'A' : total >= 450 ? 'B' : 'C'; }
 function finishRound() {
   if (state.ended || filmRunning) return;
+  markSwap();
+  instruction.setText('');
   state.ended = true;
   state.won = score >= 400;
   tally.titleText.setText(state.won ? 'Tide mastered' : 'Below 400 points');
@@ -668,7 +711,9 @@ function resetBoard(id) {
   picked = null;
   movesText.setText('Moves: 12');
   scoreText.setText('Score: 0');
-  rules.setText('Match three · 400 points to win');
+  finishBtn.setPrimary(false);
+  rules.setText('Line up 3 matching stones to score.');
+  previewMove(findLegalMove(cells));
   tally.dismiss();
   levelsButton.setChecked(false, { silent: false });
   levelLine.setText(`Level ${level} started — 12 moves, 90 seconds.`);

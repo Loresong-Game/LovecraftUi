@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — The Reliquary</title>
-<!-- @demo   Equip a charm, heal with a poultice and buy or sell supplies. Watch your health, equipment bonuses and purse change.
-     @shows  ItemGrid, EldContextMenu, EldPopup, EldDragDrop, NumberField, EventLog, EldToast, RadialMenu, CharacterSheet
+<!-- @demo   Click Heal +30 and watch your health rise under the portrait. Select the book to equip it and gain Insight.
+     @shows  Button, ItemGrid, EldContextMenu, EldPopup, EldDragDrop, NumberField, EventLog, EldToast, RadialMenu, CharacterSheet
      @params ?freeze=1 — bit-stable snapshot boot · ?assert=1 — the in-page suite titles its own PASS count -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
@@ -106,7 +106,7 @@ satchel.setItem(2, 'bone_darts', 18);
 satchel.setItem(7, 'void_shard', 2);
 satchel.setItem(9, 'sea_grimoire', 1);
 
-const chestTitle = title('Warded Chest');
+const chestTitle = title('Storage chest');
 const chest = new ItemGrid({ cols: 4, rows: 2, locked: true });
 chest.setItem(0, 'elder_sigil', 1);
 chest.setItem(1, 'void_shard', 5);
@@ -143,8 +143,8 @@ const log = new EventLog({ width: 330, height: 170 }); // 140 -> up-to-170 tall 
 // line (FROZEN takes the fixed stamp; a wall-clock stamp would break bit-stability)
 if (FROZEN) log.append('[--:--:--]', 'EVENT', 'The ledger opens.');
 else EldEvents.log('The ledger opens.');
-const btnVendor = new Button('Visit the Drowned Market', { onClick: openVendor });
-const btnLoot = new Button('Open the Tide Chest', { onClick: openLoot });
+const btnVendor = new Button('Buy supplies', { onClick: openVendor });
+const btnLoot = new Button('Collect loot', { onClick: openLoot });
 engine.layers.background.add(header, satchelTitle, satchel, chestTitle, chest, seal, log, purseNode, btnVendor, btnLoot, kitTitle, sheet);
 
 const root = new UINode({ name: 'inventory-root' });
@@ -163,7 +163,7 @@ const dArt = new QuadNode({ texture: engine.textures.get('slot.frame') });
 const dIcon = new QuadNode({ color: COLORS.voidBlack });
 const dName = new TextNode('', { font: FONTS.header, size: 16, smallCaps: true, letterSpacing: 1, color: COLORS.bone, shadow: HOUSE_SHADOW });
 const dRar = new TextNode('', { size: 11, color: COLORS.textMuted, shadow: HOUSE_SHADOW });
-const dDesc = new TextNode('Hover a stack to read it.', {
+const dDesc = new TextNode('Click another stack to see what you can do.', {
   size: 12, color: COLORS.textFaint, shadow: HOUSE_SHADOW, multiline: true, maxWidth: 660,
 });
 const dCount = new TextNode('', { font: FONTS.mono, size: 12, color: COLORS.text, shadow: HOUSE_SHADOW });
@@ -185,7 +185,7 @@ function examine(id, count) {
     dName.setText('');
     dRar.setText('');
     dCount.setText('');
-    dDesc.setText('Hover a stack to read it.');
+    dDesc.setText('Click another stack to see what you can do.');
     dIcon.setTexture(null);
     dIcon.setColor(COLORS.voidBlack);
     return;
@@ -200,17 +200,77 @@ function examine(id, count) {
   dIcon.setTexture(engine.textures.get(`icon.${d.icon}`));
 }
 // every slot in both grids reports what it is holding as the cursor crosses it
-for (const grid of [satchel, chest]) {
-  for (const slot of grid.slots) {
-    slot.on('pointerenter', () => {
-      const it = grid.getItem(grid.slots.indexOf(slot));
-      examine(it?.item ?? null, it?.count ?? 0);
-    });
+let selection = { grid: satchel, index: 0, id: 'moss_poultice' };
+const itemAction = new Button('Heal +30', { primary: true, minWidth: 206, onClick: applySelection });
+itemAction.setPos(474, 45);
+detail.add(itemAction);
+const equipment = { ward: 'Equip ward', tome: 'Equip tome', quiver: 'Equip darts', charm: 'Equip charm' };
+const slotFor = id => Object.keys(WEAR).find(slot => WEAR[slot].includes(id));
+function refreshSelection() {
+  const { grid, index } = selection;
+  const item = grid.getItem(index);
+  const id = selection.id = item?.item;
+  const slot = slotFor(id);
+  itemAction.visible = !!item;
+  examine(id, item?.count);
+  if (!item) return;
+  if (selection.worn) {
+    itemAction.setText('Unequip');
+    itemAction.setDisabled(false);
+    dDesc.setText('Equipped. Return this item to your satchel to remove its bonus.');
+    return;
   }
+  const healing = id === 'moss_poultice';
+  const occupied = slot && !!sheet.getEquipped()[slot];
+  const label = grid.locked ? grid === chest ? 'Unlock chest' : 'Unlock satchel' :
+    healing ? health === 100 ? 'Full health' : 'Heal +' + Math.min(30, 100 - health) :
+    occupied ? 'Slot occupied' : equipment[slot];
+  itemAction.setText(label || 'Select item');
+  itemAction.setDisabled(!grid.locked && (healing ? health === 100 : occupied || !slot));
+  dDesc.setText(grid.locked ? 'Unlock storage to use the selected item.' :
+    healing ? 'Use one poultice to restore health.' : occupied ? 'Click the equipped item, then choose Unequip to free the slot.' :
+      ({ ward: 'Adds 20 ward.', tome: 'Adds 8 insight.', charm: 'Adds 4 insight.', quiver: 'Moves this stack to your quiver.' })[slot] || '');
 }
-
-examine('moss_poultice', satchel.getItem(0).count);
-const hint = new TextNode('Drag to equip or transfer. Right-click a stack for more actions.', {
+function applySelection() {
+  const { grid, index, id } = selection;
+  const item = grid.getItem(index);
+  if (!item || item.item !== id) return refreshSelection();
+  if (selection.worn) {
+    const freed = grid.transferAll(satchel);
+    hint.setText(freed ? itemData(id).name + ' returned to your satchel.' : 'Make room in the satchel first.');
+    return refreshSelection();
+  }
+  if (grid.locked) {
+    if (grid === chest) seal.setChecked(false, { silent: false });
+    else grid.setLocked(false);
+  } else if (id === 'moss_poultice') useItem(grid, index);
+  else {
+    const slot = slotFor(id);
+    if (!slot || sheet.getEquipped()[slot] || sheet.getSlot(slot).locked) return refreshSelection();
+    const durability = grid.slots[index].icon?.durability;
+    if (sheet.equip(slot, id, item.count, { silent: false, durability })) {
+      grid.clearSlot(index, { silent: false });
+      selection = { grid: sheet.getSlot(slot), index: 0, worn: true };
+      hint.setText(itemData(id).name + ' equipped. Look below the portrait to see the change.');
+    }
+  }
+  refreshSelection();
+}
+for (const grid of [satchel, chest]) {
+  grid.slots.forEach((slot, index) => slot.on('click', e => {
+    if (e.native?.shiftKey || !grid.getItem(index)) return;
+    selection = { grid, index };
+    refreshSelection();
+  }));
+  grid.on('itemchange', refreshSelection);
+}
+for (const { grid } of sheet.slots) grid.slots[0].on('click', e => {
+  if (e.native?.shiftKey || !grid.getItem(0)) return;
+  selection = { grid, index: 0, worn: true };
+  refreshSelection();
+});
+seal.on('change', refreshSelection);
+const hint = new TextNode('Click a stack to use or equip it. Drag to transfer. Right-click for more options.', {
   size: 14, color: COLORS.text, shadow: HOUSE_SHADOW,
 });
 engine.layers.background.add(hint);
@@ -338,16 +398,21 @@ function describeGear() {
     '   ·   Insight ' + ((worn.tome ? 8 : 0) + (worn.charm ? 4 : 0)) + '   ·   Darts ' + (worn.quiver?.count ?? 0));
 }
 sheet.on('equipchange', describeGear);
+sheet.on('equipchange', refreshSelection);
 describeGear();
+refreshSelection();
 function useItem(grid, index) {
   const item = grid.getItem(index);
   if (!item || !USABLE.has(item.item)) return;
   if (health >= 100) return EldEvents.log('Already at full health.', 'ITEM');
+  const before = health;
   health = Math.min(100, health + 30);
+  hint.setText('Health rose from ' + before + ' to ' + health + '. Click another stack to use or equip it.');
   describeGear();
   if (item.count > 1) grid.setItem(index, item.item, item.count - 1);
   else grid.clearSlot(index);
-  EldEvents.log('The moss knits your wounds shut. It itches.', 'ITEM');
+  refreshSelection();
+  EldEvents.log('Restored ' + (health - before) + ' health.', 'ITEM');
 }
 
 function split(grid, index, n) {
@@ -483,7 +548,7 @@ function openLoot() {
   });
 }
 
-window.inventoryApi = { satchel, chest, seal, purse, paintPurse, openVendor, openLoot, buy, split, sell, discard, useItem };
+window.inventoryApi = { itemAction, sheet, satchel, chest, seal, purse, paintPurse, openVendor, openLoot, buy, split, sell, discard, useItem };
 
 // ---- the ground circle: right-click on dead ground opens the wheel;
 // a right-click on a STACK keeps its item menu (the ruling — the slot is
@@ -567,7 +632,8 @@ if (ASSERT) {
 
     // use consumes exactly one
     const moss0 = satchel.getItem(0)?.count ?? 0;
-    useItem(satchel, 0);
+    itemAction.dispatch('click', {});
+    ok('heal shows the new health total', health === 76 && loadout._text.includes('76/100'));
     await wait(60);
     ok('use consumes exactly one', satchel.getItem(0)?.count === moss0 - 1);
 
@@ -700,6 +766,13 @@ if (ASSERT) {
     ok('kit: serialize/restore round-trips the worn kit',
       sheet.getEquipped().ward?.item === 'elder_sigil' && sheet.getEquipped().tome === null);
     sheet.unequip('ward'); // the kit boots empty
+    if (!satchel.getItem(9)) satchel.setItem(9, 'sea_grimoire', 1);
+    const tome = satchel.slots.findIndex((_, i) => satchel.getItem(i)?.item === 'sea_grimoire');
+    satchel.slots[tome].dispatch('click', {});
+    itemAction.dispatch('click', {});
+    ok('the selected tome transfers once', !satchel.getItem(tome) && sheet.getEquipped().tome?.item === 'sea_grimoire');
+    itemAction.dispatch('click', {});
+    ok('unequip restores the book and updates the bonus', !sheet.getEquipped().tome && totalOf('sea_grimoire') === 1 && loadout._text.includes('Insight 0'));
 
     // the boot-health hooks are part of the contract: a suite that went green while
     // an error rode the title would be measuring the wrong thing

@@ -1162,6 +1162,13 @@ a longer card route are optional. The meter example and the menu flow both
 use [The Crossing](examples/shared/crossing.js). Voyages use three browser
 save slots. Practice routes record their best ratings separately.
 
+A pale green button marks a suggested action in the examples. For instance,
+choose **Heal +30** in [Inventory](examples/inventory.html) to see health rise
+from 46 to 76 under the portrait. Select the book, choose **Equip tome** and
+check the Insight bonus. **Unequip** returns the book to the satchel.
+In [Tide Stones](examples/arcade.html), click the two outlined stones to make
+the opening match. **Hint** marks another playable pair.
+
 The demos use the original icon cells packed into two sheets. Only the
 Icon Vault needs the full index. Serve the existing files directly. After
 changing the demo icon selections, run `./scripts/pack-demo-icons.ps1` from

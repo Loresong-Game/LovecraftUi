@@ -25,31 +25,43 @@ export function crossing(engine, state, save = () => {}) {
   const limit = { Fair: 100, Merciful: 120, Merciless: 88 }[state.difficulty] - state.level + 1;
   const add = (node, x, y) => { node.setPos(x, y); view.add(node); return node; };
   const label = (s, x, y) => add(line(s, 14, COLORS.accent), x, y);
-  const title = add(line('', 20, COLORS.bone, { weight: 'bold' }), 14, 6);
+  const title = add(line('', 19, COLORS.bone, { weight: 'bold' }), 14, 6);
   const timer = add(new BigTimer({ seconds: limit, size: 28, running: false, warnAt: 25, urgentAt: 10 }), 516, 4);
   const progress = add(new SegmentedBar({ max: 900, segments: 18, width: 596, height: 20 }), 14, 42);
   const energy = add(new ArcGauge({ radius: 49, max: 100, value: state.energy, label: 'ENERGY' }), 16, 80);
   const hullLabel = label('Hull', 142, 88);
   const hull = add(new SegmentedBar({ max: 6, segments: 6, width: 204, height: 22 }), 142, 114);
   const stars = add(new StarRating({ max: 3, value: 0, disabled: true }), 142, 151);
-  label('Voyage rating', 226, 154);
+  label('Hull rating', 226, 154);
   label('Metres left', 376, 88);
-  label('Repairs', 510, 88);
+  label('Repair kits', 510, 88);
   const stores = add(new ResourceBar({ chips: [
     { icon: 'book', value: 900, width: 118 }, { icon: 'leafs', value: 2, width: 94 },
   ], gap: 14 }), 376, 113);
   const next = label('', 376, 155);
-  label('Sail trim', 14, 194);
-  label('Clock speed', 376, 194);
+  const velocity = label('', 14, 188);
+  label('Time controls', 376, 188);
+  const rates = { Drift: [5, 5], Cruise: [12, -1], Sprint: [19, -6] };
+  for (const [i, [, change]] of Object.values(rates).entries()) {
+    const n = add(line((change > 0 ? '+' : '−') + Math.abs(change) + ' energy/s', 13, COLORS.bone), 0, 247);
+    n.setPos(14 + i * 111 + Math.round((111 - n.w) / 2), 247);
+  }
   const pace = add(new SegmentedControl({ width: 335, value: state.pace, options: ['Drift', 'Cruise', 'Sprint'],
-    onChange: v => { state.pace = v; refresh(); } }), 14, 218);
-  const speed = add(SpeedControl({ width: 230 }), 376, 218);
+    onChange: v => { state.pace = v; refresh(); } }), 14, 211);
+  const speed = add(SpeedControl({ width: 230, onChange: value => {
+    if (state.result) return;
+    state.running = value > 0;
+    refresh();
+    save(state);
+  } }), 376, 211);
   const guidance = add(line('', 15, COLORS.bone, { maxWidth: 598, multiline: true, lineHeight: 20 }), 14, 272);
-  let acc = 0;
+  let acc = 0, feedback = '', until = -1;
+  function report(message) { feedback = message; until = state.elapsed + 4; }
   const sail = add(new Button('Set sail', { minWidth: 152, onClick: () => {
     if (state.result) {
       Object.assign(state, freshVoyage(state.difficulty, state.level));
       acc = 0;
+      until = -1;
       speed.setValue(1);
       pace.setValue(state.pace);
     } else {
@@ -63,18 +75,21 @@ export function crossing(engine, state, save = () => {}) {
     if (state.result || state.hull === 6 || !state.kits) return;
     state.hull = Math.min(6, state.hull + 2);
     state.kits--;
+    report('Hull repaired. You have ' + state.kits + (state.kits === 1 ? ' kit left.' : ' kits left.'));
     refresh();
     save(state);
   } }), 184, 334);
   const warning = attachBadge(repair);
-  const mode = label('', 380, 345);
+  const mode = label('', 376, 345);
   const forecast = () => 15 - state.elapsed % 15;
   const rating = () => state.hull >= 5 ? 3 : state.hull >= 3 ? 2 : 1;
   function refresh() {
     const ended = !!state.result;
-    const leg = Math.min(3, Math.floor(state.distance / 300) + 1);
-    title.setText(({ safe: 'Safe in harbor', late: 'The fog closed in', wreck: 'Hull breached' })[state.result] ??
-      ['The narrows','Devil’s reef','Harbor lights'][leg - 1] + '    ·    Leg ' + leg + ' / 3');
+    const wave = forecast() <= 5;
+    const drifting = state.pace === 'Drift';
+    title.setText(({ safe: 'You reached the lighthouse!', late: 'Time ran out', wreck: 'Your boat sank' })[state.result] ??
+      'Reach the lighthouse     ' + state.distance + ' / 900 m');
+    velocity.setText('Boat speed    ' + rates[state.pace][0] + ' m/s');
     timer.setValue(Math.max(0, limit - state.elapsed));
     progress.setValue(state.distance, { animate: false });
     energy.setValue(state.energy, { animate: false });
@@ -83,17 +98,27 @@ export function crossing(engine, state, save = () => {}) {
     stars.setValue(ended ? state.stars : rating());
     stores.chips[0].setValue(900 - state.distance);
     stores.chips[1].setValue(state.kits);
-    next.setText(ended ? 'Log complete' : 'Squall in ' + forecast() + ' s');
-    mode.setText(state.difficulty + '    ·    Route ' + state.level);
+    next.setText(ended ? 'Voyage complete' : 'Next wave in ' + forecast() + ' s');
+    next.setColor(wave && !ended ? COLORS.quest : COLORS.accent);
+    mode.setText(ended ? 'Final rating   ' + state.stars + ' / 3' : state.running ? (wave ? drifting ? 'Protected from the wave' : 'Switch to Drift now!' : 'Sailing   ·   ' + state.pace) :
+      state.elapsed ? 'Paused' : 'Route ' + state.level + '    ·    ' + state.difficulty);
     sail.setText(ended ? 'Replay' : state.running ? 'Pause' : state.elapsed ? 'Resume' : 'Set sail');
+    sail.setPrimary(!state.running);
     repair.setDisabled(ended || !state.kits || state.hull >= 6);
+    repair.setPrimary(state.hull <= 4 && !wave && state.running);
+    pace.setDisabled(ended);
+    speed.setDisabled(ended || !state.running && !state.elapsed);
     warning.setCount(!ended && state.hull <= 3 && state.kits ? state.kits : 0);
+    guidance.setColor(!ended && wave && !drifting ? COLORS.quest : COLORS.bone);
     guidance.setText(ended ? state.distance + ' m in ' + state.elapsed + ' seconds. ' +
-      (state.result === 'safe' ? 'Finish with five hull points for three stars.' : 'Drift through squalls and sprint on clear water.') :
-      !state.running ? 'Reach 900 m before time runs out. Cruise uses 1 energy per second. Drift during squalls to save your hull and regain energy.' :
-      forecast() <= 4 ? 'Squall approaching! Choose Drift before impact to avoid losing two hull points.' :
-      state.energy < 6 ? 'Energy low. Drift to recover, then cruise or sprint.' :
-      'Drift   5 m/s  +5 energy      ·      Cruise   12 m/s  −1      ·      Sprint   19 m/s  −6');
+      (state.result === 'safe' ? 'Keep at least 5 hull points to earn three stars.' : state.result === 'late' ? 'Sprint between waves to go faster.' : 'Choose Drift before each wave to protect your hull.') :
+      !state.running && !state.elapsed ? 'Set sail to start the clock. Switch to Drift before each wave to protect your boat.' :
+      !state.running ? 'Resume when ready. Choose Drift before the next wave to avoid damage.' :
+      wave ? drifting ? 'Hold Drift until the wave passes. Then switch to Cruise.' : 'Choose Drift before the wave hits or lose 2 hull points.' :
+      state.elapsed < until ? feedback :
+      drifting ? 'Drift restores energy. Switch to Cruise or Sprint to reach the lighthouse in time.' :
+      state.energy < 10 ? 'Choose Drift to restore energy.' :
+      'Sprint to go faster. Choose Drift before the next wave to avoid damage.');
   }
   function step(dt) {
     if (!state.running || state.result || !speed.value) return;
@@ -101,11 +126,17 @@ export function crossing(engine, state, save = () => {}) {
     while (acc >= 1 && !state.result) {
       acc--;
       if (state.energy < (state.pace === 'Sprint' ? 6 : 1)) pace.setValue('Drift', { silent: false });
-      const [metres, change] = { Drift: [5, 5], Cruise: [12, -1], Sprint: [19, -6] }[state.pace];
+      const [metres, change] = rates[state.pace];
       state.distance = Math.min(900, state.distance + metres);
       state.energy = Math.min(100, state.energy + change);
       state.elapsed++;
-      if (state.elapsed % 15 === 0 && state.pace !== 'Drift') state.hull = Math.max(0, state.hull - 2);
+      if (state.elapsed % 15 === 0) {
+        if (state.pace === 'Drift') report('Wave avoided! Switch back to Cruise to make up time.');
+        else {
+          state.hull = Math.max(0, state.hull - 2);
+          report('Wave hit! You lost 2 hull points. ' + (state.kits ? 'Repair your boat below.' : 'Drift through the next wave.'));
+        }
+      }
       state.result = !state.hull ? 'wreck' : state.distance >= 900 ? 'safe' : state.elapsed >= limit ? 'late' : '';
       if (state.result) {
         state.running = false;
@@ -120,5 +151,5 @@ export function crossing(engine, state, save = () => {}) {
     view.on('dispose', off);
   }
   refresh();
-  return Object.assign(view, { state, step, speed, pace, sail, repair, warning, timer, energy, stars, progress });
+  return Object.assign(view, { state, step, speed, pace, guidance, velocity, sail, repair, warning, timer, energy, stars, progress });
 }

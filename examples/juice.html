@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Juice</title>
-<!-- @demo   Reveal six rewards in sequence. Adjust the delay, listen to interface sounds and compare notification priorities.
+<!-- @demo   Click Reveal all to show six rewards in sequence. Change the gap and replay to compare the timing.
      @shows  animateIn, animateOut, stagger, EldNotify, EldWindow, RadialMenu, Button, Slider, ToggleLabel, EventLog, VBox, HBox, GridBox, UINode, NineSliceNode, QuadNode, TextNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, seeded stream lines) · ?assert=1 — the in-page suite titles its own PASS count -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -96,7 +96,7 @@ const galleryWin = EldWindow.create({
     };
     const grid = new GridBox({ cols: 2, gap: 8, align: 'stretch' });
     const buttons = ['rise', 'fall', 'fadeScale', 'stoneSlide'].map((preset) => {
-      const b = new Button(preset, { minWidth: 104 });
+      const b = new Button(({ rise: 'Rise', fall: 'Fall', fadeScale: 'Fade in', stoneSlide: 'Slide' })[preset], { minWidth: 104 });
       b.on('click', () => cycle(preset));
       grid.add(b);
       return b;
@@ -153,7 +153,7 @@ const processionWin = EldWindow.create({
       plates.forEach((p) => { p.visible = false; });
       await stagger(plates, 'rise', { gap });
     };
-    const replayBtn = new Button('Open six', { minWidth: 120 });
+    const replayBtn = new Button('Reveal all', { primary: true, minWidth: 120 });
     replayBtn.on('click', async () => {
       if (replayBtn.disabled) return;
       replayBtn.setDisabled(true);
