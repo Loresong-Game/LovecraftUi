@@ -4,20 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Settings</title>
-<!-- @demo   A real settings screen: tabs, keybinds with conflicts, apply/revert, persistence — opened over a keeper's cabin.
+<!-- @demo   Try a sound mix or a new key binding, resolve conflicts and apply or revert your changes.
      @shows  Tabs, Form, KeybindField, Slider, Select, ToggleLabel, RadioLabel, CheckList, RadialMenu, Button, EldPopup, EldToast, UINode, QuadNode
      @params ?freeze=1 — bit-stable snapshot boot · ?assert=1 — the in-page suite titles its own PASS count -->
-
-<!-- The keyboard showcase (the page builds its first gated suite): a real
-     settings screen — Tabs, every form widget, KeybindFields with conflict
-     detection, Apply/Revert with a confirm popup, and localStorage persistence.
-     Fully operable without a mouse (Tab / arrows / Enter). The suite cleans the
-     persistence key after itself: one run must never leak state into the next. -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="shared/game.css">
 <link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -54,7 +50,18 @@ const PANEL_W = 620, PANEL_H = 462;
 const PANEL_MIN_W = 480, PANEL_MIN_H = 432;
 
 // ---- the settings model: one draft object, applied or reverted as a whole ----
+import { plate, line, instrumented } from './shared/round.js';
 const STORE_KEY = 'eldritch-settings-demo';
+let temporary = instrumented;
+let memory;
+function load() {
+  if (!temporary) { try { return localStorage.getItem(STORE_KEY); } catch { temporary = true; } }
+  return memory;
+}
+function store(value) {
+  memory = value;
+  if (!temporary) { try { localStorage.setItem(STORE_KEY, value); } catch { temporary = true; } }
+}
 const DEFAULTS = {
   master: 70, chants: 50, drone: true, whispers: false,
   quality: 'Balanced', movement: 'wasd',
@@ -62,7 +69,7 @@ const DEFAULTS = {
   bindAttack: 'Mouse1', bindWard: 'Q', bindLantern: 'F',
 };
 const saved = (() => {
-  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}') }; }
+  try { return { ...DEFAULTS, ...JSON.parse(load() ?? '{}') }; }
   catch { return { ...DEFAULTS }; }
 })();
 let applied = { ...saved };  // what the game runs with (persisted)
@@ -77,8 +84,12 @@ let winTabs = null;
 // ruling), and the status text carries what they would do.
 let dirty = false;
 const statusText = new TextNode('No changes', { size: 12, color: COLORS.textFaint });
-function markDirty() { dirty = true; statusText.setText('Unsaved changes'); statusText.setColor(COLORS.quest); }
-function markClean() { dirty = false; statusText.setText('No changes'); statusText.setColor(COLORS.textFaint); }
+let redraw = () => {};
+function markDirty() {
+  redraw();
+  if (Object.keys(DEFAULTS).every(k => draft[k] === applied[k])) return markClean();
+  dirty = true; statusText.setText('Unsaved changes'); statusText.setColor(COLORS.quest); }
+function markClean() { redraw(); dirty = false; statusText.setText('No changes'); statusText.setColor(COLORS.textFaint); }
 
 // the Display tab's effect switches (a CheckList)
 const EFFECTS = ['floaters', 'shake', 'subtitles'];
@@ -100,9 +111,9 @@ applyBtn = new Button('Apply', {
       return;
     }
     applied = { ...draft };
-    localStorage.setItem(STORE_KEY, JSON.stringify(applied));
+    store(JSON.stringify(applied));
     markClean();
-    EldToast.show({ title: 'Applied', message: 'The configuration holds.', duration: 2.5 });
+    EldToast.show({ title: 'Applied', message: temporary ? 'Applied for this visit.' : 'Saved on this device.', duration: 2.5 });
   },
 });
 revertBtn = new Button('Revert', {
@@ -136,7 +147,7 @@ const win = EldWindow.create({
   title: 'Settings',
   // minHeight keeps the tabs pane fully visible above the footer at the resize floor
   width: PANEL_W, height: PANEL_H,
-  x: Math.round((engine.width - PANEL_W) / 2),
+  x: Math.round((engine.width - PANEL_W - 354) / 2),
   y: Math.max(24, Math.round((engine.height - 46 - PANEL_H) / 2)),
   minWidth: PANEL_MIN_W, minHeight: PANEL_MIN_H,
   footer: [statusText, new Spacer(), applyBtn, revertBtn],
@@ -226,6 +237,68 @@ const win = EldWindow.create({
   },
 });
 
+const test = plate(engine, 326, 334, 'preview');
+const header = line('Try your settings', 20, COLORS.accent);
+const report = line('', 15, COLORS.text, { maxWidth: 282, multiline: true, lineHeight: 22 });
+const effect = line('', 16, COLORS.quest);
+const prompt = line('Try a binding or click here.', 14, COLORS.bone, { maxWidth: 282 });
+const reopen = new Button('Settings', { onClick: () => { win.visible = true; reopen.visible = false; } });
+reopen.visible = false;
+reopen.setPos(24, 24);
+win.on('close', e => { e.preventDefault(); win.visible = false; reopen.visible = true; });
+let sound;
+async function sample() {
+  try {
+    sound ??= new AudioContext();
+    await sound.resume();
+    const t = sound.currentTime;
+    for (const [hz, volume] of [[330, draft.chants / 100], [110, draft.drone ? .44 : 0], [494, draft.whispers ? .36 : 0]]) {
+      if (!volume || !draft.master) continue;
+      const tone = sound.createOscillator(), gain = sound.createGain();
+      tone.frequency.value = hz;
+      tone.connect(gain).connect(sound.destination);
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(.0009 * draft.master * volume, t + .06);
+      gain.gain.exponentialRampToValueAtTime(.00001, t + .9);
+      tone.start(t); tone.stop(t + 1);
+    }
+    prompt.setText(draft.subtitles ? '[The harbor bells sound]' : 'Audio preview   ·   ' + draft.master + '%');
+  } catch { prompt.setText('Audio preview unavailable'); }
+}
+engine.addDisposer(() => { sound?.close(); });
+const soundBtn = new Button('Play sample', { onClick: sample });
+const hit = new Button('Test hit', { minWidth: 116, onClick: () => {
+  effect.setText(draft.floaters ? '−24     ·     Ward broken' : 'Ward broken');
+  if (draft.shake && !Eldritch.reducedMotion) {
+    effect.fxOffsetX = 10;
+    engine.ticker.tween(effect, { fxOffsetX: 0 }, { dur: .22 });
+  }
+  prompt.setText(draft.subtitles ? '[Stone splinters]' : 'Impact preview');
+} });
+test.add(header, report, effect, prompt, soundBtn, hit);
+header.setPos(20, 18);
+report.setPos(20, 60);
+prompt.setPos(20, 184);
+effect.setPos(20, 222);
+soundBtn.setPos(16, 272);
+hit.setPos(180, 272);
+redraw = () => {
+  report.setText(draft.quality + '   ·   ' + (draft.movement === 'wasd' ? 'WASD' : 'Arrow keys') +
+    '\nMaster ' + draft.master + '%     Chants ' + draft.chants + '%\n' +
+    BINDS.map(k => BIND_LABELS[k] + '   ' + (draft[k] || '—')).join('\n'));
+  effect.setText(draft.subtitles ? 'Subtitles on' : 'Subtitles off');
+};
+redraw();
+test.onLayout = () => test.setPos(Math.round((engine.width + PANEL_W - 354) / 2) + 28, Math.round((engine.height - test.h) / 2));
+engine.layers.background.add(test, reopen);
+function tryKey(e, code) {
+  if (BINDS.some(k => controls[k]?.capturing)) return;
+  const key = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', code].filter(Boolean).join('+');
+  const action = BINDS.find(k => draft[k] === key);
+  if (action) prompt.setText(key + '   ·   ' + BIND_LABELS[action]);
+}
+engine.bus.on('keydown', e => tryKey(e.native ?? e, e.key.length === 1 ? e.key.toUpperCase() : e.key));
+engine.bus.on('pointerdown', e => { if (!e.target) tryKey(e.native ?? e, 'Mouse' + (e.button + 1)); });
 window.__settings = { controls, getDraft: () => draft, getApplied: () => applied, conflictWith,
   applyBtn, revertBtn, ground: () => ground };
 
@@ -286,11 +359,11 @@ if (ASSERT) {
 
     // a clean Apply no-ops with a voice: nothing persisted, a toast answers
     const toasts0 = EldToast.live.length;
-    const stored0 = localStorage.getItem(STORE_KEY);
+    const stored0 = load();
     applyBtn.dispatch('click', {});
     await wait(120);
     ok('a clean Apply answers with a toast and persists nothing',
-      EldToast.live.length === toasts0 + 1 && localStorage.getItem(STORE_KEY) === stored0);
+      EldToast.live.length === toasts0 + 1 && load() === stored0);
 
     // a clean Revert no-ops too — no popup interrogation for nothing. The toast
     // count must GROW: popup-absence alone is satisfied by a handler that never ran.
@@ -309,7 +382,7 @@ if (ASSERT) {
     // apply persists the draft and the status returns clean
     applyBtn.dispatch('click', {});
     await wait(120);
-    const stored = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}');
+    const stored = JSON.parse(load() ?? '{}');
     ok('apply persists and the status returns clean',
       applied.master === 80 && stored.master === 80 && statusText._text === 'No changes');
 
@@ -377,7 +450,7 @@ if (ASSERT) {
     // an error rode the title would be measuring the wrong thing
     ok('the page runs error-free end to end', window.__errs.length === 0);
 
-    localStorage.removeItem(STORE_KEY); // never leak state into the next run
+    memory = null; // never leak state into the next run
     const pre = document.createElement('pre');
     pre.id = 'results';
     pre.style.cssText = 'position:fixed;left:8px;top:8px;color:#8fe8a8;background:rgba(0,0,0,0.85);padding:8px;font:11px Consolas,monospace;z-index:100;margin:0;';

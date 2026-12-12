@@ -32,17 +32,22 @@ the one nearest your game:
 |---|---|---|
 | A combat HUD | UnitFrame, Globe, CastBar, ActionBar, Minimap, FloatText, ChatBox, QuestTracker | `examples/game-hud.html` |
 | An RTS / strategy HUD | SelectionMarquee, CommandCard, BuildQueue, TacticalMap, ResourceBar, TalentPanes | `examples/strategy-hud.html` |
+| A photographic viewfinder | Reticle, AmmoCounter for film, WorldAnchorLayer, HitMarker | `examples/shooter-hud.html` |
+| Turn-based cards | HandFan, Pile, RunMap, ResourceChip | `examples/deckbuilder.html` |
+| A budget simulation | LineChart, BarChart, TreeTable, NotificationCenter, SpeedControl | `examples/tycoon.html` |
+| A scored puzzle | BigTimer, StarRating, ScoreTally, LevelSelectGrid | `examples/arcade.html` |
+| Party and guild management | ChatBox, PartyPanel, Table | `examples/social-hud.html` |
 | Survival / crafting | RecipeBrowser, ProcessPanel, CompassStrip, ItemGrid quick-transfer | `examples/survival-hud.html` |
 | A MUD / text-game HUD | ChatBox (markup `{link:}` runs + the pinned scrollback), BodyDoll, EquipmentRack, ItemGrid `accepts` | `examples/mud-hud.html` |
 | Inventory, vendors, loot | registerItem + ItemGrid, EldContextMenu, EldPopup | `examples/inventory.html` |
 | Talent grids | TalentTree, TalentPanes (a raw PanZoomSurface with your own plates for free lattices) | `examples/trees.html` |
-| Title flow, saves, levels, credits | MenuScreen, TitleCard, SaveSlotList, LevelSelectGrid, CreditsScroller, LoadingVeil | `examples/meta-screens.html` |
+| Title flow, saves, levels, credits | MenuScreen, TitleCard, SaveSlotList, LevelSelectGrid, CreditsScroller | `examples/meta-screens.html` |
 | A tutorial / onboarding | TutorialSequencer (Spotlight + Coachmark) | `examples/tutorial.html` |
 | UI pinned to 3D world points | WorldAnchorLayer, OffscreenIndicator, InteractPrompt, KeyGlyph | `examples/action-hud.html` |
-| A settings screen | Tabs, KeybindField, NumberField, SettingsPanel | `examples/settings.html` |
+| A settings screen | Tabs, KeybindField, CheckList, Form, Slider | `examples/settings.html` |
 | Model-driven UI + cheat panel | Store, bind/bindText/bindEnabled, DevPanel | `examples/binding.html` |
 | Logs/tables/lists at scale | VirtualList (rowFocus), virtual EventLog, virtual Table | `examples/big-data.html` |
-| Conversations driving quests | DialogPanel, QuestTracker, LoadingVeil | `examples/narrative.html` |
+| Conversations driving quests | DialogPanel, ChoiceList, Journal, QuestTracker, LoadingVeil | `examples/narrative.html` |
 | Styled text and localization | TextNode markup, `init({strings})` | `examples/rich-text.html` |
 | Transitions and sound hooks | animateIn/Out, stagger, the `uisound` bus | `examples/juice.html` |
 | Meters, timers, resource rows | SegmentedBar, ArcGauge, ResourceChip/Bar, BigTimer, StarRating | `examples/meters.html` |
@@ -616,15 +621,17 @@ anchors.anchor(relic, relicAt, { dy: -14 });
 relic.beginHold();  relic.cancelHold();
 ```
 
-One pooled frame hook drives every anchor (never per-anchor hooks). `clampToEdge` pins
+By default one frame hook updates every anchor. For a stationary camera, pass
+`manual: true` and call `anchors.refresh()` after the camera or targets change.
+Layout also refreshes manual anchors. `clampToEdge` pins
 the node inside the viewport and reports the clamped direction to the node's
 `onEdge(dir|null)` — behind-camera points mirror across the screen center first, which is
 what keeps edge arrows honest. `InputPrompt(action, label)` shows the bind for the
 LAST-USED device and re-glyphs on the engine's `devicechange` event; `KeyGlyph` bakes
-procedural keycap/pad/mouse art on demand. `examples/action-hud.html` swings a night
-quay with all of it live — five landmarks the anchor layer carries in and out of frame,
-edge markers for the ones behind you, a hold-to-raise lantern prompt, and a control
-legend whose glyphs re-draw when a real gamepad arrives.
+procedural keycap/pad/mouse art on demand. In `examples/action-hud.html`, the compass and an
+edge marker lead to each of three beacons. Choose the signal in the radial
+menu and face the beacon to reveal the hold prompt. The input legend follows
+the current device.
 
 ### Talent grids
 

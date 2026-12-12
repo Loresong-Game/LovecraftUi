@@ -348,9 +348,11 @@ transitions are the presets.
 
 ## The world kit
 
-- **`WorldAnchorLayer({project})`** — `project(x, y, z) → {sx, sy, visible}` is the
+- **`WorldAnchorLayer({project, manual})`** — `project(x, y, z) → {sx, sy, visible}` is the
   consumer's camera (required; the layer throws a friendly error without it). One
-  frame hook drives every anchor record. `anchor(node, target, opts)` parents the
+  frame hook drives the anchors by default. Set `manual: true` for a stationary scene.
+  Layout then updates projections automatically. Call `refresh()` after changing
+  the camera or a target between layouts. It returns the layer. `anchor(node, target, opts)` parents the
   node and centers it on the projection (+`dx`/`dy`); an invisible projection hides
   an unclamped node; `clampToEdge` keeps it inside `edgeMargin` and calls the
   node's `onEdge(dir|null)` with the clamped direction (behind-camera points are
@@ -830,8 +832,7 @@ keep their README rows; `AmmoCounter` carries the recorded long-form.
   (`action: 'set'`); `reload(dur)` runs the sweep and lands loud
   `reloaded {mag, reserve, action: 'reload'}` (pinned — the
  payload names its verb so a page can tell a landing from a fire). See
-  `examples/shooter-hud.html` (driven — the mag counts pin the wheel-gate
-  microtask: the closing press is no trigger pull).
+  `examples/shooter-hud.html` for a photographic film counter. Closing the lens menu consumes the press without spending film.
 
 ## Additional widget contracts
 

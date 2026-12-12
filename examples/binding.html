@@ -4,25 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Binding</title>
-<!-- @demo   The bound ledger: one fake model drives the HUD both directions, a DevPanel cheats at it, and the window layout persists.
+<!-- @demo   Use sliders or console commands to change the same character. Inspect a widget and save your window layout.
      @shows  Store, bind, bindText, bindEnabled, DevPanel, DebugConsole, DebugInspector, RadialMenu, EldWindow, Button, Slider, ToggleLabel, TextField, ProgressBar, VBox, TextNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, drain off) · ?assert=1 — the in-page suite titles its own PASS count -->
-
-<!-- the proof page, rebuilt on the layout engine (the design requirement's page half; the
- DevPanel itself was rebuilt on window furniture in). One Store is the whole
-     model: The Vessel READS it (bars and text), The Hand WRITES it (the same paths
-     through sliders, a text field, and a toggle — two-way, loop-free), a ticking
-     drain mutates it on the game's side, and the CHEATS window (the F2 hotkey rides
-     the bus, so it fires no matter what holds focus) cheats at all of it. The
-     Ledger's buttons round-trip the managed windows' layout through localStorage.
-     All three windows measure their own content and the tiling derives from
-     the measured widths. FROZEN and ASSERT boot with the drain off: a model that
-     ticks once a second cannot hold a bit-stable frame or a settled assert. -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="shared/game.css">
 <link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -144,17 +135,33 @@ let ledger = null;
 const ledgerWin = EldWindow.create({
   id: 'ledger', title: 'The Ledger', x: 790, y: 16,
   content: (c, win) => {
-    const save = () => localStorage.setItem(LAYOUT_KEY, JSON.stringify(EldWindow.serializeLayout()));
+    let memory;
+    const feedback = new TextNode('Move a window, then save.', { size: 13, color: COLORS.bone, shadow });
+    const save = () => {
+      memory = JSON.stringify(EldWindow.serializeLayout());
+      try {
+        if (!INSTRUMENTED) localStorage.setItem(LAYOUT_KEY, memory);
+        feedback.setText('Window positions saved.');
+      } catch { feedback.setText('Saved for this visit.'); }
+    };
     const load = () => {
-      const saved = localStorage.getItem(LAYOUT_KEY);
+      let saved = memory;
+      try { if (!saved && !INSTRUMENTED) saved = localStorage.getItem(LAYOUT_KEY); } catch {}
       if (saved) EldWindow.restoreLayout(saved);
+      feedback.setText(saved ? 'Layout restored.' : 'Save a layout first.');
     };
     const saveBtn = new Button('Save Layout', { minWidth: 240 });
     saveBtn.on('click', save);
     const loadBtn = new Button('Restore Layout', { minWidth: 240 });
     loadBtn.on('click', load);
     const root = new VBox({ padding: { t: 8, r: 8, b: 0, l: 8 }, gap: 8 }); // roots claim ink (law)
-    root.add(saveBtn, loadBtn);
+    root.add(saveBtn, loadBtn, feedback,
+      new Button('Console', { minWidth: 240, onClick: () => con.toggle() }),
+      new Button('Inspect widgets', { minWidth: 240, onClick: () => {
+        if (!inspector || inspector.disposed || inspector.win.disposed) window.__inspector = inspector = new DebugInspector();
+        else inspector.win.bringToFront();
+      } }),
+      new TextNode('Try “gold 150” or “hurt 5”.', { size: 13, color: COLORS.accent, shadow }));
     c.add(root);
     ledger = { win, save, load };
   },
@@ -217,14 +224,7 @@ con.register('hurt', (rest) => {
 // of the resting page, so the census reads the page WITHOUT them.
 const INSTRUMENTED = FROZEN || ASSERT
   || params.has('audit') || params.has('torture') || params.has('resize');
-if (!INSTRUMENTED) con.open();
-
 let inspector = null;
-if (!INSTRUMENTED) {
-  inspector = new DebugInspector();
-  window.__inspector = inspector; // ad-hoc poking from the real devtools
-}
-
 window.__binding = { store, vessel, hand, ledger, cheats, con, ground: () => ground };
 
 // ---- the ground circle: right-click on the bench opens the wheel —
@@ -330,7 +330,7 @@ if (ASSERT) {
     ledger.load();
     await wait(60);
     const returned = vessel.win.x === vx && vessel.win.y === vy;
-    localStorage.removeItem(LAYOUT_KEY);
+    // Diagnostic layouts stay in memory.
     ok('the ledger round-trips the window layout (a move that truly moved)', moved320 && returned);
 
     // the page audits clean on every rule

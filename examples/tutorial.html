@@ -4,20 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Tutorial</title>
-<!-- @demo   The Guiding Hand: a sequenced tour teaching a small scene's own widgets — spotlight cutouts, coachmark callouts, four advance modes.
+<!-- @demo   Follow the spotlights to bind a ward, then restock the tray and try another sigil.
      @shows  TutorialSequencer, Spotlight, Coachmark, EldWindow, ItemGrid, ProgressBar, EventLog, RadialMenu, Button, Slider, Select, TextNode, UINode, QuadNode
      @params ?freeze=1 — bit-stable snapshot boot (no beacon) · ?assert=1 — the in-page suite titles its own PASS count -->
-
-<!-- the proof page: a TutorialSequencer walks a practice window end to end —
-     a narration card (manual), click-the-button (click), pull-the-slider (change),
-     choose-a-stance (change — the dropdown RISES above the scrim like it does under
-     a modal), a circle cutout (morphing from the previous rect), and a farewell.
-     Escape or Skip aborts; the tour is restartable from the page's own button. -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="shared/game.css">
 <link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -79,7 +75,7 @@ const win = EldWindow.create({
     reagents.setItem(0, 'moss', 6);
     reagents.setItem(1, 'dust', 3);
     reagents.setItem(2, 'oil', 2);
-    reagents.setItem(3, 'chalk', 1);
+    reagents.setItem(3, 'chalk', 4);
 
     const dreadLabel = new TextNode('Ward Strength', {
       font: FONTS.header, size: 12, smallCaps: true, letterSpacing: 1, color: COLORS.textMuted, shadow,
@@ -111,6 +107,9 @@ const win = EldWindow.create({
     invoke = new Button('Bind the Ward', { onClick: () => bindWard() });
     invoke.setPos(10, gy + 172);
 
+    const resupply = new Button('Restock', { onClick: refill });
+    resupply.setPos(225, invoke.y);
+    c.add(resupply);
     c.add(reagentLabel, reagents, dreadLabel, dread, stanceLabel, stance, wardLabel, wardBar, invoke);
   },
 });
@@ -125,17 +124,23 @@ function say(msg, tag) {
 say('The lamp is lit. The bench is set.', 'ROOM');
 
 // the bench does something: the ward reads the slider, and binding it spends chalk
+function refill() {
+  reagents.slots.forEach((_, i) => reagents.clearSlot(i));
+  ['moss','dust','oil','chalk'].forEach((id, i) => reagents.setItem(i, id, [6,3,2,4][i]));
+  say('Reagents restocked. Each sigil uses one chalk and one matching reagent.', 'BENCH');
+}
 function bindWard() {
-  wardBar.setValue(dread.value);
-  const chalk = reagents.getItem(3);
-  if (chalk && chalk.count > 0) {
-    const left = chalk.count - 1;
-    if (left > 0) reagents.setItem(3, 'chalk', left, { silent: true });
-    else reagents.clearSlot(3, { silent: true });
-    say(`The ${String(stance.value).toLowerCase()} sigil is bound at ${Math.round(dread.value)}.`, 'WARD');
-  } else {
-    say('No chalk remains. The sigil will not hold.', 'WARD');
+  const material = { Warding: 'moss', Reaping: 'dust', Silent: 'oil' }[stance.value];
+  const cost = ['chalk', material].map(id => reagents.slots.findIndex((_, i) => reagents.getItem(i)?.item === id));
+  if (cost.includes(-1)) return say('Need one chalk and one ' + material + '. Restock the tray.', 'WARD');
+  for (const i of cost) {
+    const it = reagents.getItem(i);
+    if (it.count === 1) reagents.clearSlot(i);
+    else reagents.setItem(i, it.item, it.count - 1);
   }
+  wardBar.setValue(dread.value);
+  const effect = { Warding: 'damage absorbed', Reaping: 'life returned', Silent: 'seconds hidden' }[stance.value];
+  say(stance.value + ' bound. ' + Math.round(dread.value) + ' ' + effect + '. Used chalk and ' + material + '.', 'WARD');
 }
 dread.on('change', () => wardBar.setValue(dread.value));
 
@@ -179,6 +184,10 @@ let tour = null;
 function startTour() {
   if (tour && !tour.disposed) return; // one tour at a time; it disposes itself when done
   clearBeacon();
+  refill();
+  dread.setValue(20);
+  wardBar.setValue(20);
+  stance.setValue('Warding');
   tour = new TutorialSequencer({
     steps: [
       {
@@ -204,7 +213,7 @@ function startTour() {
       {
         target: () => reagents, advance: 'manual', shape: 'circle', pad: 14,
         title: 'What It Costs',
-        text: 'Chalk, moss, dust, oil. Every binding takes from this tray. Cutouts may be circles — between lessons the hole morphs to its new shape.',
+        text: 'Every sigil uses one chalk. Warding also uses moss, Reaping uses dust, and Silent uses oil. Restock the tray to try more combinations.',
       },
       {
         target: () => win, advance: 'manual',

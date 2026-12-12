@@ -4,23 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Survival HUD</title>
-<!-- @demo   Survive the Long Winter at a snowbound camp. The treeline follows the compass, dusk drains warmth, and the satchel, chest, recipes and campfire share supplies.
+<!-- @demo   Keep the camp alive for 90 seconds. Craft a cloak, cook fish and spend timber on warmth and water.
      @shows  RecipeBrowser, ProcessPanel, CompassStrip, DayDial, ItemGrid, ResourceBar, RadialMenu, EldWindow, EldNotify, EldToast, Button, VBox, HBox, TextNode, UINode, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, campfire cold, the day held at 0.35) · ?assert=1 — the in-page suite titles its own PASS count · ?torture=1 / ?audit=1 / ?resize=1 — the camp clock parks for every census -->
-
-<!-- the proof page (the design requirement's proof at page level: the body meters ride
- the chip redesign — full-height edge-justified plates, art baked AT chip
- size). Shift-click stacks between the satchel and the chest (or Take All /
-     Deposit All), drag a fish and wood into the campfire and watch the arrow fill,
-     craft cloaks from pelts in the browser (the PAGE decrements the satchel — the
-     data-driven protocol), and drag the heading slider to swing the compass past
-     the 359→0 wrap. Body meters warn by STATIC tier, never a pulse. The campfire
-     ticker boots cold under FROZEN/ASSERT (the ambient-ticker rule); the suite
-     clocks one cook by hand. -->
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="shared/game.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -33,7 +25,7 @@ console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a
 <script type="module">
 import {
   Eldritch, RecipeBrowser, ProcessPanel, CompassStrip, DayDial, ItemGrid, ResourceBar,
-  RadialMenu, EldWindow, EldNotify, EldToast, Button, VBox, HBox, TextNode, UINode, ImageNode,
+  RadialMenu, EldWindow, EldNotify, EldToast, Button, VBox, HBox, TextNode, UINode, ImageNode, QuadNode,
   runAudit, COLORS, FONTS,
 } from '../src/lovecraft-ui.js';
 
@@ -61,12 +53,14 @@ const shadow = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
 // actually drives it: dayT walks 0..1, the sky and the snow re-light as it goes, and
 // the repaint is throttled to a light STEP rather than a frame, so a full day costs
 // about a hundred paints instead of thousands.
-let dayT = 0.35;           // 0 = midnight, 0.5 = noon (the DayDial contract)
+import { clock, objective } from './shared/round.js';
+let dayT = 0.72;           // 0 = midnight, 0.5 = noon (the DayDial contract)
 let heading = 340;
 const camp = new UINode({ name: 'the-camp' });
 const bdCanvas = document.createElement('canvas');
 const bdQuad = new ImageNode({ canvas: bdCanvas });
-camp.add(bdQuad);
+const dusk = new QuadNode({ color: '#06122a', opacity: 0 });
+camp.add(bdQuad, dusk);
 engine.layers.background.add(camp);
 const srnd = (n) => { let s = n; return () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff; };
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
@@ -78,7 +72,7 @@ function paintCamp() {
   if (bdCanvas.width !== W || bdCanvas.height !== H) { bdCanvas.width = W; bdCanvas.height = H; }
   const ctx = bdCanvas.getContext('2d');
   if (print.image) {
-    drawPrint(ctx, print.image, W, H, { zoom: 1.35, pan: Math.sin((heading - 340) * Math.PI / 180), night: .52 * (1 + Math.cos(dayT * Math.PI * 2)) / 2 });
+    drawPrint(ctx, print.image, W, H, { zoom: 1.22 });
     bdQuad.refresh();
     return;
   }
@@ -198,13 +192,22 @@ function repaintIfChanged() {
   const l = Math.round(dayT * 120), p = Math.round(heading);
   if (l === paintedLight && p === paintedPan) return;
   paintedLight = l; paintedPan = p;
-  paintCamp();
+  if (print.image) {
+    if (paintedCampImage !== print.image || bdCanvas.width !== engine.width || bdCanvas.height !== engine.height) {
+      paintedCampImage = print.image;
+      paintCamp();
+    }
+    bdQuad.texture.repeat.x = .86;
+    bdQuad.texture.offset.x = .07 + .07 * Math.sin((heading - 340) * Math.PI / 180);
+    dusk.setBaseOpacity(.48 * (1 + Math.cos(dayT * Math.PI * 2)) / 2);
+    engine.requestRender();
+  } else paintCamp();
 }
 // zero-sized wrapper: a full-screen node beside the HUD siblings overlaps every one
 camp.onLayout = function () {
   bdQuad.setRect(0, 0, engine.width, engine.height);
+  dusk.setRect(0, 0, engine.width, engine.height);
   if (paintedCampImage !== print.image || bdCanvas.width !== engine.width || bdCanvas.height !== engine.height) {
-    paintedCampImage = print.image;
     paintedLight = -1;
   }
   repaintIfChanged();
@@ -230,7 +233,7 @@ engine.layers.background.add(meters);
 // The three chips were icon-only: "warmth", "hunger" and "thirst" existed ONLY in the
 // code comments above, so on screen they were three anonymous bars. STYLE 1a.1 — if the
 // label is not on the screen, the control does not have one.
-const METER_LABELS = ['Warmth', 'Hunger', 'Thirst'].map((t, i) => {
+const METER_LABELS = ['Warmth', 'Food', 'Water'].map((t, i) => {
   const n = caption(t);
   n.setPos(24 + i * 118, 76);
   engine.layers.background.add(n);
@@ -283,7 +286,7 @@ const satchel = new ItemGrid({ cols: 4, rows: 2 });
 satchel.setItem(0, 'pelt', 7);
 satchel.setItem(1, 'fish', 3);
 satchel.setItem(2, 'wood', 12);
-satchel.setItem(3, 'cloak', 1, { durability: 0.55 });
+// A crafted cloak insulates the camp for the rest of this night.
 const hotbar = new ItemGrid({ cols: 6, rows: 1 });
 hotbar.setItem(0, 'fish', 2);
 engine.layers.background.add(satchel, hotbar);
@@ -387,7 +390,9 @@ const cookTick = (dt) => {
   const raw = fire.input.getItem(0);
   const fuel = fire.fuel.getItem(0);
   if (!raw || raw.item !== 'fish' || !fuel || fuel.item !== 'wood') { burn = 0; fire.setProgress(0); return; }
-  burn += dt * 0.3;
+  const output = fire.output.getItem(0);
+  if (output && (output.item !== 'cooked_fish' || output.count >= 5)) return;
+  burn += dt * (night.smoker ? .55 : .3);
   if (burn >= 1) {
     burn = 0;
     const out = fire.output.getItem(0);
@@ -402,42 +407,118 @@ const cookTick = (dt) => {
 // the campfire boots cold under FROZEN/ASSERT (the ambient-ticker rule): a cook
 // every ~3.3s holds neither a bit-stable baseline nor settled assert reads — the
 // suite clocks one cook by hand through the same function
-engine.ticker.add((dt) => { if (!INSTRUMENTED) cookTick(dt); });
-
-// ---- the long winter itself: the day turns, and the cold reads the clock ----
-// A survival HUD whose meters never move is a screenshot. Warmth drains, and it
-// drains FASTER after dark - which is what the day dial is telling you.
 const body = { warmth: 62, hunger: 41, thirst: 78 };
 const [warmthChip, hungerChip, thirstChip] = meters.chips;
-let bodyAcc = 0;
-engine.ticker.add((dt) => {
-  if (INSTRUMENTED) return;
-  dayT = (dayT + dt / 180) % 1;          // a three-minute day
-  dayDial.setTime(dayT, { silent: true });
+const night = {};
+const goal = objective(engine, 390, restart);
+goal.setPos(22, 154);
+const actions = new HBox({ gap: 6 });
+actions.setPos(22, 248);
+const start = new Button('Start night', { minWidth: 118, onClick: () => {
+  night.active = true;
+  actions.visible = false;
+  supplies.visible = true;
+  updateCamp();
+} });
+actions.add(start);
+const supplies = new HBox({ gap: 6 });
+supplies.setPos(22, 248);
+function consume(id) {
+  for (const grid of [fire.output, satchel, hotbar, chest, fire.fuel]) {
+    for (let i = 0; i < grid.slots.length; i++) {
+      const item = grid.getItem(i);
+      if (item?.item !== id) continue;
+      if (item.count === 1) grid.clearSlot(i);
+      else grid.setItem(i, id, item.count - 1);
+      recount();
+      return true;
+    }
+  }
+  return false;
+}
+function tend(key, cost, gain) {
+  if (!night.active) return;
+  if (body[key] >= 99) return updateCamp('Already full. Save your supplies.');
+  if (!consume(cost)) return updateCamp(cost === 'wood' ? 'No timber left.' : 'Place fish and timber in the campfire. Wait for smoked fish.');
+  body[key] = Math.min(100, body[key] + gain);
+  updateCamp();
+}
+supplies.add(
+  new Button('Stoke', { minWidth: 96, onClick: () => tend('warmth', 'wood', 36) }),
+  new Button('Eat', { minWidth: 84, onClick: () => tend('hunger', 'cooked_fish', 41) }),
+  new Button('Melt snow', { minWidth: 120, onClick: () => tend('thirst', 'wood', 48) }),
+);
+engine.layers.background.add(goal, actions, supplies);
+function updateCamp(message) {
+  warmthChip.setValue(Math.ceil(body.warmth));
+  hungerChip.setValue(Math.ceil(body.hunger));
+  thirstChip.setValue(Math.ceil(body.thirst));
+  const empty = ['warmth', 'hunger', 'thirst'].find(k => body[k] <= 0);
+  if (empty || night.left === 0) {
+    night.active = supplies.visible = false;
+    goal.set(empty ? 'The camp fell silent' : 'Dawn breaks', empty ?
+      'You ran out of ' + ({ hunger:'food', thirst:'water', warmth:'warmth' })[empty] + '.' :
+      'Survived with ' + Math.ceil(Math.min(...Object.values(body))) + '% to spare.', true);
+    return;
+  }
+  goal.set(night.active ? 'Dawn in ' + night.left + ' s' + (night.cloak ? '   ·   Cloak on' : '') + (night.smoker ? '   ·   Smoker' : '') :
+    'Survive 90 seconds until dawn', message ?? (night.active ?
+      'Keep all three above zero. Eat smoked fish from the fire. Stoke and Melt snow each use one timber.' :
+      'The fire is ready. Craft a cloak for warmth or start now. Keep all three meters above zero.'));
+}
+function restart() {
+  Object.assign(body, { warmth: 62, hunger: 41, thirst: 78 });
+  Object.assign(night, { active: false, left: 90, acc: 0, cloak: false, smoker: false });
+  for (const grid of [satchel, hotbar, chest, fire.input, fire.fuel, fire.output])
+    grid.slots.forEach((_, i) => grid.clearSlot(i));
+  satchel.setItem(0, 'pelt', 7);
+  satchel.setItem(1, 'fish', 3);
+  satchel.setItem(2, 'wood', 12);
+  hotbar.setItem(0, 'fish', 2);
+  chest.setItem(0, 'wood', 18);
+  chest.setItem(1, 'pelt', 9);
+  fire.input.setItem(0, 'fish', 2);
+  fire.fuel.setItem(0, 'wood', 4);
+  fire.setProgress(burn = 0);
+  dayDial.setTime(dayT = .72);
+  actions.visible = true;
+  supplies.visible = false;
+  recount();
   repaintIfChanged();
-  bodyAcc += dt;
-  if (bodyAcc < 1) return;
-  bodyAcc = 0;
-  const night = Math.abs(dayT - 0.5) > 0.28;
-  const nearFire = fire.output.getItem(0) != null || fire.fuel.getItem(0) != null;
-  body.warmth = Math.max(0, Math.min(100, body.warmth + (nearFire ? 1.2 : 0) - (night ? 1.6 : 0.6)));
-  body.hunger = Math.max(0, body.hunger - 0.35);
-  body.thirst = Math.max(0, body.thirst - 0.25);
-  warmthChip.setValue(Math.round(body.warmth));
-  hungerChip.setValue(Math.round(body.hunger));
-  thirstChip.setValue(Math.round(body.thirst));
-});
+  updateCamp();
+}
+function advance(dt) {
+  if (!night.active) return;
+  cookTick(dt);
+  night.acc += dt;
+  while (night.acc >= 1 && night.active) {
+    night.acc--;
+    night.left--;
+    dayT = (.72 + (90 - night.left) / 160) % 1;
+    dayDial.setTime(dayT);
+    repaintIfChanged();
+    body.warmth = Math.max(0, body.warmth - (night.cloak ? .65 : 1.42));
+    body.hunger = Math.max(0, body.hunger - 1.17);
+    body.thirst = Math.max(0, body.thirst - 1.23);
+    updateCamp();
+  }
+}
+clock(engine, advance);
 
-// ---- the recipe browser: the page owns the ledger ----
 const browser = new RecipeBrowser({
   recipes: [
     { id: 'cloak', label: 'Pelt Cloak', icon: 'camp-cloak', out: { id: 'cloak' }, needs: [{ id: 'pelt', count: 5 }], category: 'garb' },
-    { id: 'bundle', label: 'Timber Bundle', icon: 'camp-timber', out: { id: 'wood', count: 4 }, needs: [{ id: 'wood', count: 3 }], category: 'camp' },
+    { id: 'rations', label: 'Travel Rations', icon: 'camp-smoked', out: { id: 'cooked_fish', count: 1 }, needs: [{ id: 'wood', count: 1 }, { id: 'fish', count: 1 }], category: 'camp' },
     { id: 'smoker', label: 'Fish Smoker', icon: 'camp-smoker', out: { id: 'smoker' }, needs: [{ id: 'wood', count: 8 }, { id: 'fish', count: 2 }], category: 'camp' },
   ],
   have: (id) => counts[id] ?? 0,
   onCraft: (v, e) => {
     // the data-driven protocol: the PAGE spends from the satchel, then refreshes
+    recount();
+    const slots = satchel.slots.map((_, i) => i).filter(i => !satchel.getItem(i));
+    const batch = e.out.id === 'cooked_fish' ? 5 : 1;
+    if (e.out.count > slots.length * batch) return updateCamp('Make room in your satchel for the entire order.');
+    if (e.needs.some(n => n.count > (counts[n.id] ?? 0))) return;
     for (const nd of e.needs) {
       let left = nd.count;
       for (const g of [satchel, hotbar, chest]) {
@@ -450,8 +531,10 @@ const browser = new RecipeBrowser({
         }
       }
     }
-    const empty = satchel.firstEmpty();
-    if (empty) satchel.setItem(empty.index, e.out.id, e.out.count);
+    for (let n = e.out.count; n > 0; n -= batch) satchel.setItem(slots.shift(), e.out.id, Math.min(n, batch));
+    if (e.out.id === 'cloak') night.cloak = true;
+    if (e.out.id === 'smoker') night.smoker = true;
+    updateCamp(({ cloak: 'Cloak equipped. Heat loss is halved.', smoker: 'Smoker installed. Fish cook faster.', cooked_fish: 'Rations ready to eat.' })[e.out.id]);
     EldNotify.send({ channel: 'toast', title: 'Crafted', message: `${e.out.count} × ${e.out.id}` });
     recount();
   },
@@ -466,7 +549,8 @@ const beltTitle = caption('Quick slots');
 const chestButton = panelButton('Chest', chestWin);
 const recipeButton = panelButton('Recipes', browser, browserLabel);
 engine.layers.background.add(campTitle, satchelTitle, beltTitle, chestButton, recipeButton);
-Object.assign(window.__survival, { chestButton, recipeButton, fire, dayDial });
+restart();
+Object.assign(window.__survival, { night, body, start, supplies, advance, restart, chestButton, recipeButton, fire, dayDial });
 const hud = new UINode({ name: 'winter-chrome' });
 engine.layers.background.add(hud);
 hud.onLayout = function () {
@@ -548,7 +632,7 @@ if (ASSERT) {
       && METER_LABELS.every((n) => n.visibleInTree() === true
         && n.worldX >= 0 && n.worldX + n.w <= engine.width
         && n.worldY >= 0 && n.worldY + n.h <= engine.height)
-      && METER_LABELS.map((n) => n._text).join('|') === 'Warmth|Hunger|Thirst');
+      && METER_LABELS.map((n) => n._text).join('|') === 'Warmth|Food|Water');
 
     // take-all, SEEDED so the relation is exact: the swept counts arrive whole in
     // the satchel and the chest empties — ">= before" was true even when nothing moved
@@ -608,6 +692,19 @@ if (ASSERT) {
     ok('the campfire cooks on the page clock',
       out !== null && out.item === 'cooked_fish' && out.count >= 1 && EldToast.live.length >= 1);
 
+    restart();
+    start.dispatch('click', {});
+    for (let i = 0; i < 90; i++) {
+      advance(1);
+      if (body.warmth < 40) supplies.children[0].dispatch('click', {});
+      if (body.hunger < 30) supplies.children[1].dispatch('click', {});
+      if (body.thirst < 40) supplies.children[2].dispatch('click', {});
+    }
+    ok('camp reaches dawn with its starting stores', night.left === 0 && goal.retry.visible && Math.min(...Object.values(body)) > 0);
+    restart();
+    start.dispatch('click', {});
+    advance(50);
+    ok('neglect ends the run early', !night.active && night.left > 0 && goal.retry.visible);
     ok('no errors reached the console during the run', window.__errs.length === 0);
 
     const pre = document.createElement('pre');

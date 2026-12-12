@@ -57,12 +57,12 @@ export class UINode {
     this.contentScale = 1;
 
     // Render-only FX: never affect layout or hit rects.
-    this.fxScale = 1;
-    this.fxOpacity = 1;
+    this._fxScale = 1;
+    this._fxOpacity = 1;
     // Render-only position jitter (SanityFX tremor): folded into the group
     // position at sync time; x/y, layout worlds, and hit rects never see it.
-    this.fxOffsetX = 0;
-    this.fxOffsetY = 0;
+    this._fxOffsetX = 0;
+    this._fxOffsetY = 0;
     this._appliedOpacity = -1;
 
     // Computed by engine passes.
@@ -80,6 +80,36 @@ export class UINode {
     this._listeners = null;
     this._frameHook = null;
     this.disposed = false;
+  }
+
+  // Direct effect changes also need a presentation when no tween or
+  // frame hook is running. These properties never affect hit testing.
+  get fxScale() { return this._fxScale; }
+  set fxScale(v) {
+    if (this._fxScale === v) return;
+    this._fxScale = v;
+    this.engine?.requestRender();
+  }
+
+  get fxOpacity() { return this._fxOpacity; }
+  set fxOpacity(v) {
+    if (this._fxOpacity === v) return;
+    this._fxOpacity = v;
+    this.engine?.requestRender();
+  }
+
+  get fxOffsetX() { return this._fxOffsetX; }
+  set fxOffsetX(v) {
+    if (this._fxOffsetX === v) return;
+    this._fxOffsetX = v;
+    this.engine?.requestRender();
+  }
+
+  get fxOffsetY() { return this._fxOffsetY; }
+  set fxOffsetY(v) {
+    if (this._fxOffsetY === v) return;
+    this._fxOffsetY = v;
+    this.engine?.requestRender();
   }
 
   get visible() { return this._visible; }
@@ -285,6 +315,6 @@ export class UINode {
   // Position/size children. Called top-down during the layout pass.
   onLayout() {}
 
-  // Sync own meshes with x/y/w/h (called every frame by the sync pass, after transforms).
+  // Sync own meshes with x/y/w/h (called on presented frames by the sync pass, after transforms).
   syncSelf() {}
 }

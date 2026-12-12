@@ -181,7 +181,6 @@ export class ArcGauge extends UINode {
     }
     texture.needsUpdate = true;
     this.valueText.setText(String(Math.round(this._displayValue)));
-    this.invalidateLayout();
     this.engine?.requestRender();
   }
 

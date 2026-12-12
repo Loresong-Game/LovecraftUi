@@ -621,7 +621,9 @@ declare module 'lovecraft-ui' {
   // ---- the world kit ----
   export class WorldAnchorLayer extends UINode {
     /** project(x, y, z) -> { sx, sy, visible } is the consumer's camera; required. */
-    constructor(opts: { project: (x: number, y: number, z: number) => { sx: number; sy: number; visible?: boolean; [k: string]: any } });
+    constructor(opts: { project: (x: number, y: number, z: number) => { sx: number; sy: number; visible?: boolean; [k: string]: any }; manual?: boolean });
+    /** Reproject on demand. With manual enabled, layout also refreshes anchors. */
+    refresh(): this;
     /**
      * Adds `node` as a child and parks it (centered + dx/dy) on the projected target
      * each frame. clampToEdge keeps it inside the viewport margins and reports the

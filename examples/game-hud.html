@@ -4,22 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Game HUD</title>
-<!-- @demo   Fight the Star-Spawn in the Drowned Hall. The target frame sits above the creature, with its cast beside the six rites and the player’s vitality and sanity at either end.
+<!-- @demo   Cast Fire to wake the Star-Spawn. Block a wave with Ward, interrupt it with Silence or recover sanity with Focus.
      @shows  UnitFrame, ActionBar, Globe, CastBar, Minimap, QuestTracker, ChatBox, ProgressBar, FloatText, EldToast, EldDragDrop, RadialMenu, UINode, QuadNode, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, the world holds its breath) · ?assert=1 — the in-page suite titles its own PASS count · ?torture=1 / ?audit=1 / ?resize=1 — the world tick parks for every census -->
 
-<!-- The 1.0 flagship (the page builds its first gated suite): a complete combat
-     HUD driven by a fake game-state ticker. Unit frames drain and heal, the action
-     bar carries keybinds and cooldowns, damage floats off the target, casts loop and
-     get interrupted, quests advance, loot toasts, the chat box takes submits with
-     history recall (grip-resizable, corner 'tr'), and the XP bar levels up. The
-     world tick is RANDOM by design and boots cold under FROZEN/ASSERT (the ambient
-     ticker rule at its loudest) — the suite drives the page's own combat verbs with
-     fixed numbers instead. -->
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="shared/game.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -37,6 +31,7 @@ import {
   runAudit, hitTest, COLORS, FONTS,
 } from '../src/lovecraft-ui.js';
 
+import { clock, objective } from './shared/round.js';
 import { initGame, loadGameIcons, settleGameArt, caption, heading } from './shared/game-ui.js';
 import { portraitPrint, drawPrint, scenePrint } from './shared/illustration.js';
 
@@ -182,22 +177,17 @@ hall.onLayout = function () {
   paintHall();
 };
 
-// ---- the fake game state ----
+// One encounter. All six rites read and change this same state.
 const state = {
-  player: { hp: 255, hpMax: 255, mp: 100, mpMax: 100, sanity: 74 },
+  player: { hp: 255, hpMax: 255, sanity: 74 },
   target: { hp: 4200, hpMax: 4200, alive: true },
   xp: 1240, xpMax: 2000, level: 55,
-  broodSlain: 0,
+  broodSlain: 0, phase: 'ready', ward: false, pulse: 0,
 };
 
 // ---- frames, globes, cast bar ----
-const player = new UnitFrame({ name: 'Randolph Carter', portrait: 'portrait.player', level: state.level, health: [state.player.hp, state.player.hpMax], mana: [state.player.mp, state.player.mpMax] });
-player.addEffect({ icon: 'shield', name: 'Elder Ward', desc: 'Absorbs 500 damage', buff: true });
-// the name fits the plate: "Star-Spawn of Cthulhu" ellipsized to "Star-Spawn of C..."
-// inside a frame that had no room for it, which is a truncation you can SEE
+const player = new UnitFrame({ name: 'Randolph Carter', portrait: 'portrait.player', level: state.level, health: [state.player.hp, state.player.hpMax], mana: [state.player.sanity, 100] });
 const target = new UnitFrame({ name: 'Star-Spawn', portrait: 'portrait.target', level: 62, health: [state.target.hp, state.target.hpMax], mana: [500, 500] });
-target.addEffect({ icon: 'fireball', name: 'Balefire Burn', desc: 'Burning.', buff: false });
-
 const vitality = new Globe({ kind: 'health', label: 'Vitality', value: 100, max: 100, radius: 44 });
 const sanity = new Globe({ kind: 'sanity', label: 'Sanity', value: state.player.sanity, max: 100, radius: 44 });
 const cast = new CastBar({ width: 300 });
@@ -219,7 +209,18 @@ cast.onLayout = function () {
 
 // ---- action bar with keybinds ----
 const bar = new ActionBar({ rows: 1, cols: 6, lock: true });
-const RITES = ['fireball', 'shield', 'sword', 'arrows', 'blindinglight', 'leafs'];
+const spells = {
+  fireball: ['Fire', 16, 'Deal 320 damage.'],
+  shield: ['Ward', 8, 'Block the next wave.'],
+  sword: ['Focus', 0, 'Regain 18 sanity and deal 65 damage.'],
+  arrows: ['Echo', 8, 'Deal 140 damage, doubled while warded.'],
+  blindinglight: ['Silence', 12, 'Interrupt the wave and deal 180 damage.'],
+  leafs: ['Mend', 14, 'Restore 55 health.'],
+};
+const RITES = Object.keys(spells);
+for (const [id, [name, cost, desc]] of Object.entries(spells)) {
+  Eldritch.registerAbility(id, { name, desc, stats: cost + ' sanity' });
+}
 RITES.forEach((r, i) => {
   EldDragDrop.createIconInSlot(bar.slots[i], r);
   bar.slots[i].setKeybind(String(i + 1));
@@ -234,8 +235,8 @@ bar.radialItems = (e) => {
     { id: 'invoke', label: 'Invoke', onSelect: () => EldDragDrop.triggerAction(slot) },
     {
       id: 'clear', label: 'Clear',
-      disabled: EldDragDrop.locked === true,
-      reason: EldDragDrop.locked === true ? 'The bar is pinned.' : undefined,
+      disabled: EldDragDrop.isLocked === true,
+      reason: EldDragDrop.isLocked === true ? 'The bar is pinned.' : undefined,
       onSelect: () => EldDragDrop.clearSlot(slot),
     },
   ];
@@ -252,17 +253,18 @@ Eldritch.onKey(['1', '2', '3', '4', '5', '6'], {
   down: (e) => {
     if (e.native?.ctrlKey || e.native?.metaKey || e.native?.altKey) return;
     const n = Number(e.key);
-    if (bar.slots[n - 1]) EldDragDrop.triggerAction(bar.slots[n - 1]);
+    if (!bar.disabled && bar.slots[n - 1]) EldDragDrop.triggerAction(bar.slots[n - 1]);
   },
 });
 
 // ---- minimap + quests ----
+if (!EldDragDrop.isLocked) EldDragDrop.toggleLock();
 const map = new Minimap({ zone: "R'lyeh Depths", zoneLevel: 'Contested' });
 map.addMarker('enemy', 62, 38);
 map.addMarker('quest-exclaim', 30, 64);
 const quests = new QuestTracker({
   header: 'Quest tracker', width: 250,
-  quests: [{ title: "Dagon's Bane", objectives: [{ progress: '0/5', text: 'Slay the deep brood', done: false }] }],
+  quests: [{ title: "Dagon's Bane", objectives: [{ progress: '0/1', text: 'Defeat the Star-Spawn', done: false }] }],
 });
 const broodQuest = quests.questNodes[0].id;
 
@@ -295,11 +297,13 @@ const ground = new RadialMenu({
  { id: 'second', label: 'Second' },
  { id: 'third', label: 'Third' },
  ] },
+ { id: 'restore', label: 'Reset bar' },
  ],
 });
 const RITE_SLOT = { first: 0, second: 1, third: 2 };
 ground.on('select', ({ id, path }) => {
   if (id === 'speak') chat.focusInput();
+  else if (id === 'restore') restoreBar();
   else if (path[0] === 'rites') EldDragDrop.triggerAction(bar.slots[RITE_SLOT[id]]);
 });
 engine.bus.on('pointerdown', (e) => {
@@ -330,7 +334,10 @@ const hud = new UINode({ name: 'hud-root' });
 layer.add(hud);
 const hallTitle = heading('The Drowned Hall');
 const chatTitle = caption('Chat & combat log');
-const ritesHint = caption('Rites  ·  1–6 to invoke');
+const ritesHint = caption('1 Fire    2 Ward    3 Focus    4 Echo    5 Silence    6 Mend');
+const guide = objective(engine, 274, resetFight);
+layer.add(guide);
+guide.set('Break the curse', 'Cast Fire to begin. Focus restores sanity. Ward blocks a wave.');
 layer.add(hallTitle, chatTitle, ritesHint);
 layer.add(player, target, vitality, sanity, cast, bar, map, quests, chat, xpBar, xpText, floats);
 
@@ -351,6 +358,7 @@ hud.onLayout = function () {
   target.setPos(Math.round((W - target.w) / 2), 22);
   map.setPos(W - map.w - 16, 12);
   quests.setPos(W - quests.w - 16, 12 + 250);
+  guide.setPos(W - guide.w - 16, quests.y + quests.h + 18);
   bar.setPos(Math.round((W - bar.w) / 2), bottom - bar.h);
   cast.setPos(Math.round((W - cast.w) / 2), bottom - bar.h - 48);
   const vitX = Math.round(W / 2 - bar.w / 2 - vitality.w - 30);
@@ -383,32 +391,23 @@ function hitTarget(amount, crit) {
   if (state.target.hp <= 0) slay();
 }
 
+function endFight(won) {
+  state.phase = won ? 'won' : 'lost';
+  cast.stopCast();
+  cast.visible = false;
+  bar.disabled = true;
+  guide.set(won ? 'The hall is safe' : 'The tide took you',
+    won ? 'Earned 420 XP and a Void Shard.' : 'Ward or silence each wave.', true);
+}
 function slay() {
   state.target.alive = false;
+  state.broodSlain = 1;
   hall.invalidateLayout();
-  const wasDone = state.broodSlain >= 5;
-  state.broodSlain = Math.min(5, state.broodSlain + 1);
-  quests.updateObjective(broodQuest, 0, { progress: `${state.broodSlain}/5`, done: state.broodSlain >= 5 });
-  if (!wasDone && state.broodSlain >= 5) {
-    quests.completeQuest(broodQuest); // completes once, not per kill
-    // the one rare, important event on this page wears the URGENT card: sticky until
-    // the player answers it, and the answer does something visible (the chat line)
-    EldToast.show({
-      title: 'The Brood Is Broken', message: 'Something vast has noticed. Steel yourself.',
-      variant: 'urgent', sticky: true,
-      onClick: () => EldEvents.log('You steel yourself against what comes.', 'COMBAT'),
-    });
-  }
-  EldToast.show({ title: 'Slain', message: 'The Star-Spawn returns to its slumber.', variant: 'achievement', duration: 3 });
+  quests.updateObjective(broodQuest, 0, { progress: '1/1', done: true });
+  EldToast.show({ title: 'Curse broken', message: '+420 XP', variant: 'achievement', duration: 3 });
   EldToast.show({ title: 'Loot', message: 'Void Shard ×1', variant: 'loot', icon: 'deathkiss', duration: 3.5 });
   gainXp(420);
-  setTimeout(() => {
-    state.target.alive = true;
-    hall.invalidateLayout();
-    state.target.hp = state.target.hpMax;
-    target.setHealth(state.target.hp, state.target.hpMax);
-    EldEvents.log('Another shape coalesces in the dark…', 'COMBAT');
-  }, 2600);
+  endFight(true);
 }
 
 function gainXp(n) {
@@ -423,58 +422,99 @@ function gainXp(n) {
 }
 
 // action bar rites strike the target (with the built-in 3s cooldown)
-EldDragDrop.on('action-triggered', () => {
-  const crit = Math.random() < 0.22;
-  hitTarget(crit ? 380 + Math.floor(Math.random() * 220) : 120 + Math.floor(Math.random() * 140), crit);
-});
-
-// the ONE reveal path: the bar boots hidden — an idle cast frame is an empty box —
-// and every summoning shows it through here. The re-append is the raise: later
-// siblings (the full-rect floats above all) would otherwise bury the bar the
-// moment it appeared. The world ticker AND the suite both walk this function,
-// so the reveal itself is what the suite proves.
-function summonCast(name, icon, dur) {
-  cast.parent?.add(cast); // reveal-with-raise: re-append so later siblings never bury it
-  cast.visible = true;
-  cast.startCast(name, icon, dur);
+function resetFight() {
+  Object.assign(state, { phase: 'ready', broodSlain: 0, pulse: 0, ward: false });
+  state.target.alive = true;
+  state.target.hp = state.target.hpMax;
+  target.setHealth(state.target.hp, state.target.hpMax);
+  state.player.hp = state.player.hpMax;
+  state.player.sanity = 74;
+  quests.updateObjective(broodQuest, 0, { progress: '0/1', done: false });
+  hall.invalidateLayout();
+  bar.disabled = false;
+  for (const cd of EldDragDrop.iconCooldowns.values()) cd.stop();
+  EldDragDrop.iconCooldowns.clear();
+  EldDragDrop.updateCooldownVisuals();
+  restoreBar();
+  syncVitals();
+  guide.set('Break the curse', 'Cast Fire to begin. Focus restores sanity. Ward blocks a wave.');
 }
-
-// ---- the fake game ticker: the world acts on its own. It rolls dice by DESIGN,
-// so it boots cold under FROZEN/ASSERT (the ambient-ticker rule at its loudest —
-// random damage, random crits, random interrupts hold neither a bit-stable
-// baseline nor settled assert reads); the suite drives the combat verbs with
-// fixed numbers instead. ----
-let acc = 0, castAcc = 4;
-const worldTick = (dt) => {
-  acc += dt;
-  castAcc += dt;
-  if (acc >= 1.4) {
-    acc = 0;
-    // the enemy claws the player; wards and moss answer
-    const dmg = 6 + Math.floor(Math.random() * 14);
-    state.player.hp = Math.max(40, state.player.hp - dmg);
-    player.setHealth(state.player.hp, state.player.hpMax);
-    floats.spawn(dmg, player.worldX + 190, player.worldY + 60, { color: COLORS.negative });
-    if (state.player.hp < 140) {
-      state.player.hp = Math.min(state.player.hpMax, state.player.hp + 60);
-      player.setHealth(state.player.hp, state.player.hpMax);
-      floats.spawn('+60', player.worldX + 150, player.worldY + 60, { color: COLORS.positive });
-    }
-    vitality.setValue((state.player.hp / state.player.hpMax) * 100);
-    state.player.sanity = Math.max(22, state.player.sanity - 1 + Math.floor(Math.random() * 3));
-    sanity.setValue(state.player.sanity);
+function restoreBar() {
+  RITES.forEach((id, i) => {
+    EldDragDrop.clearSlot(bar.slots[i]);
+    EldDragDrop.createIconInSlot(bar.slots[i], id);
+  });
+  updateShortcuts();
+}
+function updateShortcuts() {
+  ritesHint.setText(bar.slots.map((slot, i) => {
+    const id = EldDragDrop.getSlotIcon(slot);
+    return (i + 1) + ' ' + (id === 'fireball' ? 'Fire' : spells[id]?.[0] ?? '—');
+  }).join('    '));
+}
+EldDragDrop.on('slotchange', updateShortcuts);
+Object.assign(window.__game, { restoreBar, guide, resetFight });
+function syncVitals() {
+  const p = state.player;
+  player.setHealth(p.hp, p.hpMax);
+  player.setMana(p.sanity, 100);
+  vitality.setValue(Math.round(p.hp * 100 / p.hpMax));
+  sanity.setValue(p.sanity);
+}
+function updateGuide(message) {
+  guide.set(state.ward ? 'Ward active' : cast.casting ? 'Wave incoming' : 'Star-Spawn awakening',
+    message || (cast.casting ? 'Use Silence to interrupt, or Ward to absorb the wave.' : 'Focus restores sanity. Echo deals double damage with Ward.'));
+}
+function invoke(icon) {
+  if (!spells[icon] || !['ready', 'fight'].includes(state.phase)) return;
+  const [name, cost] = spells[icon], p = state.player;
+  if (EldDragDrop.iconCooldowns.has(icon)) return updateGuide(name + ' is cooling down. Choose another rite.');
+  if (cost > p.sanity) return updateGuide('Not enough sanity. Use Focus to restore 18.');
+  if (icon === 'blindinglight' && !cast.casting) return updateGuide('Save Silence for an incoming wave.');
+  if (icon === 'leafs' && p.hp === p.hpMax) return updateGuide('Health is full. Cast Fire to begin.');
+  state.phase = 'fight';
+  p.sanity -= cost;
+  if (icon === 'shield') state.ward = true;
+  if (icon === 'leafs') p.hp = Math.min(p.hpMax, p.hp + 55);
+  if (icon === 'sword') p.sanity = Math.min(100, p.sanity + 18);
+  if (icon === 'blindinglight') cast.interrupt();
+  const amount = { fireball: 320, arrows: state.ward ? 280 : 140, sword: 65, blindinglight: 180 }[icon];
+  if (amount) hitTarget(amount, state.ward && icon === 'arrows');
+  syncVitals();
+  if (state.phase === 'fight') updateGuide();
+}
+EldDragDrop.on('action-triggered', ({ icon }) => invoke(icon));
+function summonCast(name, icon, dur) {
+  cast.parent?.add(cast);
+  cast.startCast(name, icon, dur);
+  updateGuide();
+}
+function worldTick(dt) {
+  if (state.phase !== 'fight' || cast.casting) return;
+  state.pulse += dt;
+  if (state.pulse >= 4) {
+    state.pulse = 0;
+    summonCast('Crushing wave', 'fireball2', 3.5);
   }
-  if (castAcc >= 6) {
-    castAcc = 0;
-    summonCast('Summoning Shoggoth', 'fireball2', 3.5);
-    // half the summonings are cut short by the fighting
-    if (Math.random() < 0.5) setTimeout(() => cast.interrupt(), 1400 + Math.random() * 1200);
-  }
-};
-engine.ticker.add((dt) => { if (!INSTRUMENTED) worldTick(dt); });
-cast.on('castinterrupt', () => EldEvents.log('The summoning is interrupted!', 'COMBAT'));
-cast.on('castcomplete', () => hitTarget(600, true));
-
+}
+clock(engine, worldTick);
+cast.on('castinterrupt', () => {
+  cast.visible = false;
+  EldEvents.log('The wave is interrupted!', 'COMBAT');
+});
+function resolveWave() {
+  cast.visible = false;
+  if (state.phase !== 'fight') return;
+  const damage = state.ward ? 0 : 68;
+  state.ward = false;
+  state.player.hp = Math.max(0, state.player.hp - damage);
+  EldEvents.log(damage ? 'Wave hit for 68.' : 'Ward absorbed the wave.', 'COMBAT');
+  syncVitals();
+  if (!state.player.hp) endFight(false);
+  else updateGuide();
+}
+cast.on('castcomplete', resolveWave);
+syncVitals();
 paintXp();
 // Give the log some context before the first combat tick.
 for (const [kind, message] of [
@@ -561,7 +601,7 @@ if (ASSERT) {
     // through the page's OWN reveal path, so the reveal is what gets proven: the
     // bar is actually shown, and the re-append lifted it over the floats that
     // paint after it in the boot order (nothing on screen is not a cast bar)
-    const hp2 = state.target.hp;
+    const hp2 = state.player.hp;
     let completed = 0;
     cast.on('castcomplete', () => completed++);
     summonCast('Test Rite', 'fireball2', 0.4);
@@ -569,7 +609,7 @@ if (ASSERT) {
     ok('the reveal shows the cast bar and raises it above the floats',
       cast.visible === true && kids.indexOf(cast) > kids.indexOf(floats));
     await wait(900);
-    ok('a completed cast strikes for its full weight', completed === 1 && state.target.hp === hp2 - 600);
+    ok('the ward absorbs a completed wave', completed === 1 && state.player.hp === hp2 && !state.ward);
 
     // an interrupt narrates into the chat scrollback (the same reveal path)
     const lines0 = chat.scrollback.entries.length;
@@ -641,6 +681,15 @@ if (ASSERT) {
     chat.field.dispatch('keydown', { key: 'Enter' });
     await wait(40);
     ok('a send hands the keyboard back to the game', engine.focusedNode === null);
+    ok('victory is terminal and offers replay', state.phase === 'won' && guide.retry.visible);
+    guide.retry.dispatch('click', {});
+    invoke('sword');
+    ok('focus restores sanity and starts combat', state.player.sanity === 92 && state.phase === 'fight');
+    worldTick(4);
+    invoke('blindinglight');
+    ok('silence stops a telegraphed wave', !cast.casting && state.player.sanity === 80);
+    for (let i = 0; i < 4; i++) resolveWave();
+    ok('unblocked waves lead to defeat', state.phase === 'lost' && guide.retry.visible);
     ok('no errors reached the console during the run', window.__errs.length === 0);
 
     const pre = document.createElement('pre');

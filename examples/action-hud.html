@@ -3,31 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LovecraftUI — Action HUD</title>
-<!-- @demo   Explore the Lantern Quay with a compass, five projected landmarks, a weapon wheel and a hold prompt. The Harbor Warden’s phase bar and the stamina gauge follow the encounter.
+<title>LovecraftUI — The Beacon Relay</title>
+<!-- @demo   Press Q to choose a signal. Turn with A and D, then hold E to light three beacons before the fog arrives.
      @shows  RadialMenu, BossBar, ArcGauge, CompassStrip, WorldAnchorLayer, OffscreenIndicator, InteractPrompt, InputPrompt, KeyGlyph, ActionBar, EldDragDrop, TitleCard, TextNode, UINode, QuadNode, NineSliceNode, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (orbit parked, wheel closed, timer cold) · ?assert=1 — the in-page suite titles its own PASS count · ?torture=1 / ?audit=1 / ?resize=1 — the orbit parks for every census -->
-
-<!-- the proof page. Q (or the Wheel button) toggles the summoning circle:
-     hover or drag the left stick to pick a sector, click/Enter/gamepad-A selects,
-     Escape/B/outside-press dismisses — and a click in the wheel's corner or center
-     hole lands on the SCENE below, because the ring is the hit area (the
-     containsPoint override, the Spotlight precedent). The boss walks its phases on
-     a scripted clock, announces each with a TitleCard, and arms the enrage timer on
-     its last legs. Hold Shift to sprint the stamina ring dry. The world kit
-     (nameplates, edge markers, the hold-to-claim prompt) rides the same orbiting
-     night quay. Hold-open and nested rings fell per the cut line
-     (click-toggle ships; rings are).
-
-     the "Wheel" driver button is gone (Q, or right-click the scene), the
-     81-dot floor is a painted quay with wet stone underfoot, and the retired
-     world-hud is absorbed here - its landmarks, its keycap family and its
-     hold-to-claim prompt, minus the "Pretend Gamepad" button that faked a device
-     switch the engine already reports for real. -->
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="shared/game.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -45,6 +30,7 @@ import {
   TitleCard, TextNode, UINode, QuadNode, ImageNode, NineSliceNode, COLORS, FONTS, hitTest,
 } from '../src/lovecraft-ui.js';
 
+import { clock, objective } from './shared/round.js';
 import { initGame, loadGameIcons, settleGameArt, heading } from './shared/game-ui.js';
 import { drawPrint, scenePrint } from './shared/illustration.js';
 
@@ -64,8 +50,8 @@ window.engine = engine;
 const shadow = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
 
 // ---- the view: a slow orbit over the quay, driving the projection ----
-let camA = 0.6;
-let orbitSpeed = INSTRUMENTED ? 0 : 0.12; // the ambient rule: motion parks for every census
+let camA = 0;
+let turn = 0;
 const CAM_R = 620, CAM_H = 260, FOV = 460;
 function project(x, y, z) {
   const cx = Math.sin(camA) * CAM_R, cy = CAM_H, cz = Math.cos(camA) * CAM_R;
@@ -238,8 +224,9 @@ for (let gx = -4; gx <= 4; gx++) {
     floor.add(q);
   }
 }
-floor.setFrameHook((dt) => {
-  camA += orbitSpeed * dt;
+floor.onLayout = function () {
+  if (floor.lastAngle === camA && floor.lastW === engine.width && floor.lastH === engine.height) return;
+  Object.assign(floor, { lastAngle: camA, lastW: engine.width, lastH: engine.height });
   // the glints only exist ON the painted deck: anything the projection puts above the
   // sea wall would be floating in the harbour, which is exactly how the first pass read
   const deckTop = engine.height * 0.72;
@@ -254,10 +241,10 @@ floor.setFrameHook((dt) => {
     d.q.setBaseOpacity(0.10 + near * 0.30);
     d.q.setPos(Math.round(p.sx - s / 2), Math.round(p.sy - s / 2));
   }
-});
+};
 
 // ---- the world kit, wired ----
-const anchors = new WorldAnchorLayer({ project });
+const anchors = new WorldAnchorLayer({ project, manual: true });
 engine.layers.background.add(anchors);
 function makePlate(name) {
   const plate = new UINode();
@@ -274,68 +261,62 @@ function makePlate(name) {
   plate.setSize(w, h);
   return plate;
 }
-// The retired world-hud's three landmarks join the Warden's two: the anchor layer and
-// the edge markers are worth showing at a population where plates actually leave the
-// screen and come back.
-const LANDMARKS = [
-  { name: 'The Bell Tower', x: -360, y: 90, z: -240, icon: 'icon.blindinglight' },
-  { name: 'The Ferry Gate', x: 340, y: 90, z: 300, icon: 'icon.book' },
-  { name: 'The Drowned Stair', x: -340, y: 90, z: 300, icon: 'icon.deathkiss' },
-  { name: 'The Silent Bell', x: 400, y: 90, z: -220, icon: 'icon.shield' },
-  { name: 'The Last Lantern', x: 60, y: 90, z: 440, icon: 'icon.leafs' },
+// The current beacon has a nameplate in view and a direction marker off screen.
+const route = [
+  { name: 'Ferry Gate', bearing: 0, signal: 'lit', label: 'Lantern → Lit', icon: 'blindinglight' },
+  { name: 'Bell Tower', bearing: 105, signal: 'flame', label: 'Flame', icon: 'fireball' },
+  { name: 'Drowned Stair', bearing: 245, signal: 'ward', label: 'Ward', icon: 'shield' },
 ];
-for (const lm of LANDMARKS) {
-  anchors.anchor(makePlate(lm.name), lm, { dy: -22, fadeWith: (t, p) => 1.15 - (p.depth ?? 0) / 1400 });
-  anchors.anchor(new OffscreenIndicator({ icon: lm.icon }), lm, { clampToEdge: true, edgeMargin: 26 });
+let lanternRaised = 0, selected = '', finished = false, started = false;
+const current = () => route[lanternRaised];
+const bearing = () => (Math.round(camA * 180 / Math.PI) % 360 + 360) % 360;
+const delta = () => ((current().bearing - bearing() + 540) % 360) - 180;
+const promptAt = () => {
+  if (finished || Math.abs(delta()) > 80) return null;
+  const theta = current().bearing * Math.PI / 180;
+  return { x: -380 * Math.sin(theta), y: -60, z: -380 * Math.cos(theta) };
+};
+for (const lm of route) {
+  const pos = () => current() === lm ? promptAt() : null;
+  anchors.anchor(makePlate(lm.name), pos, { dy: -26 });
+  anchors.anchor(new OffscreenIndicator({ icon: 'icon.' + lm.icon }), () => {
+    if (current() !== lm || finished) return null;
+    return promptAt() || { x: -1400 * Math.cos(camA) * Math.sign(delta()), y: 0, z: 1400 * Math.sin(camA) * Math.sign(delta()) };
+  }, { clampToEdge: true, edgeMargin: 36 });
 }
-let lanternRaised = 0; // a test driver reads completed rites through the bag
 const lantern = new InteractPrompt({
-  action: { key: 'E', pad: 'A' }, label: 'Raise the Lantern', hold: 0.8,
-  onConfirm: () => { lanternRaised++; TitleCard.show({ title: 'The Lantern Answers', hold: 1.2 }); },
+  action: { key: 'E', pad: 'A' }, label: 'Light beacon', hold: .8,
+  onConfirm: lightBeacon,
 });
-anchors.anchor(lantern, { x: 30, y: 24, z: 140 }, { dy: -14 });
-// Eldritch.onKey, never window.addEventListener: `down` is deaf while a text field holds
-// focus, and `up` still fires for a key this registration saw go down, so a release that
-// lands after a click elsewhere clears the hold instead of stranding the lantern lit.
-Eldritch.onKey('e', { down: () => lantern.beginHold(), up: () => lantern.cancelHold() });
-
-// Page placement must CHAIN a widget's own onLayout, never clobber it (BossBar and
-// ArcGauge lay out their internals there — replacing it piles children at 0,0).
+anchors.anchor(lantern, () => !finished && Math.abs(delta()) <= 14 && selected === current().signal ? promptAt() : null, { dy: 30 });
+Eldritch.onKey('e', { down: beginLighting, up: () => lantern.cancelHold() });
+for (const [key, dir] of [['a', -1], ['d', 1]]) Eldritch.onKey(key, {
+  down: () => { turn = dir; }, up: () => { if (turn === dir) turn = 0; },
+});
 const place = (node, fn) => {
   const own = node.onLayout?.bind(node);
   node.onLayout = function () { own?.(); fn.call(this); };
 };
 
-const quayTitle = heading('The Lantern Quay');
+const quayTitle = heading('The Beacon Relay');
 quayTitle.setPos(28, 18);
 engine.layers.overlay.add(quayTitle);
 
 // ---- the compass (reused whole) ----
 const compass = new CompassStrip({
-  width: 360, heading: 40,
-  markers: [{ bearing: 20, color: COLORS.quest }, { bearing: 250, color: COLORS.negative }],
+  width: 360, heading: 0,
+  markers: [{ bearing: route[0].bearing, color: COLORS.quest }],
 });
 place(compass, function () { this.setPos(Math.round((engine.width - this.w) / 2), 14); });
 engine.layers.overlay.add(compass);
 
 // ---- the boss ----
-const boss = new BossBar({ name: 'The Harbor-Warden', phases: 3, width: 440 });
+const boss = new BossBar({ name: 'Beacons remaining', phases: 3, width: 440 });
 place(boss, function () { this.setPos(Math.round((engine.width - this.w) / 2), 58); });
 engine.layers.overlay.add(boss);
 let enraged = false;
-boss.on('enrage', () => { enraged = true; });
-// the scripted fight: a deterministic clock on the engine ticker (parked under
-// FROZEN/ASSERT — the suite steps phases by hand)
-if (!INSTRUMENTED) {
-  let fightT = 0;
-  engine.ticker.add((dt) => {
-    fightT += dt;
-    if (fightT > 8 && boss.phase === 3) { boss.setPhase(2, { silent: true }); wheel.setItemEnabled('flame', true); TitleCard.show({ title: 'The Warden Staggers', hold: 1.2 }); }
-    if (fightT > 16 && boss.phase === 2) { boss.setPhase(1, { silent: true }); boss.enrage(20); TitleCard.show({ title: 'It Will Not Drown Alone', hold: 1.4 }); }
-  });
-}
+boss.on('enrage', () => { enraged = true; if (started) finish(false); });
 
-// ---- the stamina ring (the ArcGauge recipe) ----
 const stamina = new ArcGauge({
   value: 100, max: 100, radius: 34, thickness: 8, label: 'STAMINA',
   thresholds: [
@@ -349,17 +330,15 @@ engine.layers.overlay.add(stamina);
 let sprinting = false;
 let stam = 100;
 Eldritch.onKey('Shift', { down: () => { sprinting = true; }, up: () => { sprinting = false; } });
-if (!INSTRUMENTED) {
-  engine.ticker.add((dt) => {
-    stam = Math.min(100, Math.max(0, stam + (sprinting ? -34 : 16) * dt));
-    stamina.setValue(stam, { silent: true, animate: false }); // drain snaps; regen reads smooth enough per-frame
-  });
-}
+window.addEventListener('blur', () => { turn = 0; sprinting = false; lantern.cancelHold(); });
+clock(engine, dt => {
+  if (finished || wheel.isOpen || (!turn && stam === 100)) return;
+  const fast = sprinting && turn && stam > 2;
+  stam = Math.min(100, Math.max(0, stam + (fast ? -34 : 12) * dt));
+  stamina.setValue(stam, { silent: true, animate: false });
+  if (turn) rotate(turn * dt * (fast ? 100 : 42));
+});
 
-// ---- the weapon wheel ----
-// The lantern is a PARENT sector (the nested-ring graduation): picking it
-// opens its states as a child ring — lit for the road, dark for the stalk — with
-// the Back sector the engine appends. Every other weapon stays a leaf.
 const wheel = new RadialMenu({
  ground: true, //: the radial chain's terminus — an unconsumed right-click lands here
  rOut: 118, rIn: 46,
@@ -368,29 +347,98 @@ const wheel = new RadialMenu({
  { id: 'lit', label: 'Lit' },
  { id: 'dark', label: 'Dark' },
  ] },
- { id: 'blade', icon: 'sword', label: 'Blade' },
+ { id: 'align', icon: 'arrows', label: 'Align' },
  { id: 'ward', icon: 'shield', label: 'Ward' },
- { id: 'grimoire', icon: 'book', label: 'Grimoire' },
- // locked BY PLAY: the reason speaks on hover, and the Warden's stagger unseals it
+ { id: 'grimoire', icon: 'book', label: 'Hint' },
+ // The first beacon unlocks Flame in the wheel.
  { id: 'flame', icon: 'fireball', label: 'Flame', disabled: true,
- reason: 'Sealed until the Warden staggers.' },
- { id: 'kiss', icon: 'deathkiss', label: 'Last Kiss' },
+ reason: 'Light the first beacon to unlock Flame.' },
+ { id: 'rest', icon: 'leafs', label: 'Rest' },
  ],
 });
-const wielded = new TextNode('Select a weapon', { size: 13, color: COLORS.text, shadow });
+const wielded = new TextNode('Q  ·  Select a signal', { size: 13, color: COLORS.text, shadow });
 // centred just under the belt, where a player looks for what is in their hands
 place(wielded, function () { this.setPos(Math.round((engine.width - this.w) / 2), engine.height - 36); });
 engine.layers.overlay.add(wielded);
 // a nested pick names its whole path ('lantern (lit)'); a root pick reads as before
-wheel.on('select', ({ id, path }) => wielded.setText(
-  path.length > 1 ? `Wielding: ${path[0]} (${id})` : `Wielding: ${id}`));
-// the flame unseals at the stagger — through the scripted beat live, and through
-// the same verb the suite drives (a loud setPhase speaks 'change')
+const relay = objective(engine, 336, resetRelay);
+place(relay, function () { this.setPos(engine.width - this.w - 22, 19); });
+engine.layers.overlay.add(relay);
+function updateRelay(hint) {
+  if (finished) return;
+  anchors.refresh();
+  const lm = current();
+  const turnHint = Math.abs(delta()) <= 14 ? '' : 'Turn ' + (delta() > 0 ? 'right (D)' : 'left (A)') + ' to ' + lm.bearing + '°. ';
+  relay.set((lanternRaised + 1) + ' / 3   ·   ' + lm.name, hint ||
+    turnHint + (selected === lm.signal ? 'Hold E to light the beacon.' : 'Open Q and choose ' + lm.label + '.'));
+}
+function rotate(degrees) {
+  if (finished) return;
+  camA += degrees * Math.PI / 180;
+  floor.invalidateLayout();
+  compass.setHeading(bearing(), { animate: false });
+  if (Math.abs(delta()) > 14) lantern.cancelHold();
+  updateRelay();
+}
+function resetRelay() {
+  lanternRaised = 0;
+  selected = '';
+  camA = turn = 0;
+  finished = started = enraged = false;
+  stam = 100;
+  stamina.setValue(stam, { animate: false });
+  boss.clearEnrage();
+  boss.setPhase(3);
+  wheel.setItemEnabled('flame', false);
+  compass.setMarkers([{ bearing: 0, color: COLORS.quest }]);
+  wielded.setText('Q  ·  Select a signal');
+  rotate(0);
+}
+function finish(won) {
+  finished = true;
+  anchors.refresh();
+  if (won && !INSTRUMENTED) TitleCard.show({ title: 'Safe passage', hold: .8 });
+  boss.clearEnrage();
+  lantern.cancelHold();
+  if (wheel.isOpen) wheel.close();
+  relay.set(won ? 'All three lights burn' : 'The fog arrived', won ? 'The ferry is safe.' : lanternRaised + ' of 3 beacons lit.', true);
+}
+function ready() {
+  return !finished && !wheel.isOpen && selected === current().signal && Math.abs(delta()) <= 14;
+}
+function beginLighting() {
+  if (ready()) lantern.beginHold();
+  else updateRelay();
+}
+function lightBeacon() {
+  if (!ready()) return;
+  lanternRaised++;
+  boss.setPhase(3 - lanternRaised, { silent: false });
+  if (lanternRaised === 3) return finish(true);
+  selected = '';
+  wielded.setText('Q  ·  Select a signal');
+  compass.setMarkers([{ bearing: current().bearing, color: COLORS.quest }]);
+  updateRelay();
+}
+function choose(id) {
+  if (finished) return;
+  if (id === 'rest') { stam = 100; stamina.setValue(100); return updateRelay('Stamina restored. Shift turns faster.'); }
+  if (id === 'grimoire') return updateRelay('Face ' + current().bearing + '°, choose ' + current().label + ', then hold E.');
+  if (id === 'align') {
+    if (stam < 60) return updateRelay('Align costs 60 stamina. Choose Rest or turn with A / D.');
+    stam -= 60;
+    stamina.setValue(stam);
+    return rotate(delta());
+  }
+  if (!started && !INSTRUMENTED) { started = true; boss.enrage(90); }
+  selected = id === 'dark' ? '' : id;
+  wielded.setText(selected ? 'Signal   ·   ' + ({ lit: 'Lantern', flame: 'Flame', ward: 'Ward' })[selected] : 'Lantern extinguished');
+  updateRelay();
+}
+wheel.on('select', ({ id }) => choose(id));
+resetRelay();
 boss.on('change', (e) => { if (e.value === 2) wheel.setItemEnabled('flame', true); });
-// the "Wheel" button is gone. A weapon wheel answers to the hand that
-// wants it - Q at the screen centre, or right-click wherever you are looking. Empty
-// scene only: a right-click that lands on a widget belongs to that widget, and the
-// bus reports the hit target, so this never steals a context menu from chrome.
+// Open at the center with Q or at the pointer on unclaimed ground.
 Eldritch.onKey('q', { down: () => wheel.toggle(engine.width / 2, engine.height / 2) });
 engine.bus.on('pointerdown', (e) => {
   if (e.button !== 2 || e.target) return;
@@ -402,7 +450,7 @@ engine.bus.on('pointerdown', (e) => {
 
 // ---- the page's named handles: handles, never coordinates ----
 window.__action = {
-  wheel, boss, lantern, wielded,
+  wheel, boss, lantern, wielded, choose, rotate, lightBeacon, resetRelay, relay,
   stam: () => stam, sprinting: () => sprinting, raised: () => lanternRaised,
   sharedOpen: () => engine.radialShared?.isOpen === true, // the chain's wheel
   sharedFirst: () => engine.radialShared?.items?.[0]?.id ?? null,
@@ -421,10 +469,10 @@ window.__action = {
 // ids and the bar lock, so the page does not hand-roll a row of slots. world-hud's
 // version shipped three EMPTY slots; a bearer's belt should have things on it.
 const BELT = [
-  { key: 'Q', icon: 'blindinglight' },
-  { key: 'E', icon: 'book' },
-  { key: 'Shift', icon: 'arrows' },
-  { key: 'R', icon: 'shield' },
+  { key: 'A', icon: 'arrows' },
+  { key: 'Q', icon: 'book' },
+  { key: 'E', icon: 'blindinglight' },
+  { key: 'D', icon: 'shield' },
 ];
 const belt = new ActionBar({ rows: 1, cols: BELT.length, lock: true });
 const beltSlots = belt.slots;
@@ -436,6 +484,16 @@ place(belt, function () {
   this.setPos(Math.round((engine.width - this.w) / 2), engine.height - 52 - this.h);
 });
 engine.layers.overlay.add(belt);
+for (const [i, ability] of ['Turn left', 'Signal wheel', 'Light beacon', 'Turn right'].entries()) {
+  Eldritch.registerAbility(BELT[i].icon, { name: ability, desc: i === 2 ? 'Choose the correct signal and face the beacon.' : 'Shortcut: ' + BELT[i].key });
+}
+if (!EldDragDrop.isLocked) EldDragDrop.toggleLock();
+EldDragDrop.on('action-triggered', ({ icon }) => {
+  if (icon === 'book') wheel.toggle(engine.width / 2, engine.height / 2);
+  if (icon === 'arrows') rotate(-15);
+  if (icon === 'shield') rotate(15);
+  if (icon === 'blindinglight') lightBeacon();
+});
 // radial-chain demonstration: the belt is a provider — a right-click on a
 // slot offers that rite's own verbs through the shared wheel (// "radial on hotbar items"); the page circle stays the GROUND for the scene.
 belt.radialItems = (e) => {
@@ -445,8 +503,8 @@ belt.radialItems = (e) => {
     { id: 'invoke', label: 'Invoke', onSelect: () => EldDragDrop.triggerAction(slot) },
     {
       id: 'clear', label: 'Clear',
-      disabled: EldDragDrop.locked === true,
-      reason: EldDragDrop.locked === true ? 'The belt is pinned.' : undefined,
+      disabled: EldDragDrop.isLocked === true,
+      reason: EldDragDrop.isLocked === true ? 'The belt is pinned.' : undefined,
       onSelect: () => EldDragDrop.clearSlot(slot),
     },
   ];
@@ -458,15 +516,15 @@ belt.radialItems = (e) => {
 // plug a pad in and the row answers.
 const legend = new UINode({ name: 'legend' });
 const legendRows = [
-  new InputPrompt({ key: 'Q', pad: 'Y' }, 'Weapon wheel'),
-  new InputPrompt({ key: 'E', pad: 'A' }, 'Hold to raise lantern'),
-  new InputPrompt({ key: 'Shift', pad: 'LB' }, 'Sprint'),
+  new InputPrompt({ key: 'Q', pad: 'Y' }, 'Signal wheel  ·  90s to finish'),
+  new InputPrompt({ key: 'E', pad: 'A' }, 'Hold to light beacon'),
+  new InputPrompt({ key: 'Shift', pad: 'LB' }, 'Turn faster with A / D'),
 ];
 legendRows.forEach((row, i) => { row.setPos(0, i * 24); legend.add(row); });
 legend.setSize(240, legendRows.length * 24);
 const mouseHint = new UINode({ name: 'mouse-hint' });
 const rmbGlyph = new KeyGlyph({ mouse: 3 }, { size: 20 });
-const rmbText = new TextNode('Open wheel here', { size: 13, color: COLORS.text, shadow });
+const rmbText = new TextNode('Right-click for signals', { size: 13, color: COLORS.text, shadow });
 rmbGlyph.setPos(0, 0);
 rmbText.setPos(28, 3);
 mouseHint.add(rmbGlyph, rmbText);
@@ -531,9 +589,9 @@ if (!ASSERT) {
     wheel.on('select', (e) => picks.push(e));
     wheel.onActivate();
     await wait(40);
-    ok('select: Enter/A commits {index:5, id:kiss} and closes',
-      picks.length === 1 && picks[0].id === 'kiss' && wheel.isOpen === false);
-    ok('select: the page listener heard it too', wielded._text === 'Wielding: kiss');
+    ok('select: Enter/A commits {index:5, id:rest} and closes',
+      picks.length === 1 && picks[0].id === 'rest' && wheel.isOpen === false);
+    ok('select: the page listener heard it too', stam === 100);
 
     // Escape-stack integration: Escape closes, focus restores (C1). The holder is a
     // real belt slot now - the "Wheel" driver button that used to sit here is gone.
@@ -695,7 +753,7 @@ if (!ASSERT) {
     wheel.onActivate();
     await wait(40);
     ok('wheel: a nested pick reaches the hand with its whole path',
-      wheel.isOpen === false && window.__action.wieldedText() === 'Wielding: lantern (lit)');
+      wheel.isOpen === false && window.__action.wieldedText() === 'Signal   ·   Lantern');
     wheel.open(400, 300, { silent: true });
     await wait(40);
     wheel._setIndex(0, false);
@@ -706,6 +764,32 @@ if (!ASSERT) {
     engine.focus.cancel();
     ok('wheel: the second Escape closes the circle', wheel.isOpen === false);
 
+    resetRelay();
+    choose('lit');
+    lightBeacon();
+    ok('the first beacon opens Flame', lanternRaised === 1 && boss.phase === 2);
+    choose('flame');
+    lightBeacon();
+    ok('wrong bearing cannot light a beacon', lanternRaised === 1);
+    rotate(105); lightBeacon();
+    rotate(140); choose('ward'); lightBeacon();
+    ok('all bearings and signals finish the route', finished && lanternRaised === 3 && relay.retry.visible);
+    relay.retry.dispatch('click', {});
+    ok('replay restores all beacons', !finished && lanternRaised === 0 && boss.phase === 3);
+    resetRelay();
+    choose('lit');
+    lightBeacon();
+    choose('flame');
+    lightBeacon();
+    ok('wrong bearing holds progress', lanternRaised === 1 && !finished);
+    rotate(105);
+    lightBeacon();
+    choose('ward');
+    rotate(140);
+    lightBeacon();
+    ok('three signals bring the ferry home', finished && lanternRaised === 3 && relay.retry.visible);
+    relay.retry.dispatch('click', {});
+    ok('replay restores the first beacon', !finished && lanternRaised === 0 && boss.phase === 3);
     ok('the whole watch ran without a single page error', window.__errs.length === 0);
 
     const pre = document.createElement('pre');

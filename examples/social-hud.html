@@ -4,29 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Social HUD</title>
-<!-- @demo   The Guildhall: guild management, guild chat, and the group — a roster you rank and prune from a real table, a message of the day you set, chat with guild/officer/party/whisper voices, and party UNIT frames (portraits, tweened rails, buffs) with a leader crown, a fallen ally, a lost connection, and a ready check that answers.
+<!-- @demo   Run a ready check. Find substitutes for missing party members, whisper to a guildmate and check again.
      @shows  PartyPanel, Table, ChatBox, Select, EldWindow, EldContextMenu, EldPopup, RadialMenu, Button, TextNode, UINode, QuadNode
      @params ?freeze=1 — bit-stable snapshot boot (sim parked, fixed cast) · ?assert=1 — the in-page suite titles its own PASS count -->
-
-<!-- the gathering flagship was DESTROYED AND REBUILT on the rule
-     (guild management + guild chat + a group interface with party unit frames;
-     nothing of the old shore survives — the rail column, the nameplate pool, the
-     scoreboard, the emote wheels, and the ping chip died with it). The screen is
-     a guildhall: the party stands in the left rail as REAL unit frames (crown on
-     the leader, Dead across an emptied rail, Offline dimmed and refusing), the
-     guild window holds the MOTD and a sortable roster whose right-click menu
-     promotes, demotes, whispers, invites to the group, and removes (rank
-     legality enforced; removals confirm), and the chat carries guild / officer /
-     party voices plus /w whispers. Enter reaches the say box from anywhere and
-     the send hands the keyboard back; G toggles the guild window and typing g
-     into chat stays typing. Right-click on the open hall raises the ground
-     circle (Ready Check, Guild > Roster / Invite). The ready check pends every
-     reachable frame and the answers land as chips. -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="shared/game.css">
 <link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -240,11 +227,40 @@ const readyBtn = new Button('Ready Check', {
 });
 readyBtn.setPos(120, 10);
 engine.layers.background.add(readyBtn);
+import { plate } from './shared/round.js';
+const brief = plate(engine, 414, 110, 'party-status');
+brief.setPos(300, 102);
+const summary = new TextNode('', { size: 15, color: COLORS.bone, shadow, maxWidth: 376, multiline: true });
+const fill = new Button('Find substitutes', { onClick: () => {
+  for (const m of [...party.members]) if (m.state !== 'alive' && m.id !== 'you') removeFromGroup(m);
+  for (const soul of guild) {
+    if (party.members.length >= 5) break;
+    if (soul.online && !PARTY_SEED.some(m => m.name === soul.name) && !party.members.some(m => m.name === soul.name)) inviteToGroup(soul);
+  }
+  beginReadyCheck();
+} });
+summary.setPos(14, 12);
+fill.setPos(14, 56);
+brief.add(summary, fill);
+engine.layers.background.add(brief);
+function reviewParty(checked = false) {
+  if (!checked) { party.clearReadyCheck(); readyClock = null; }
+  const blockers = party.members.filter(m => m.state !== 'alive');
+  const full = party.members.length === 5 && !blockers.length;
+  fill.visible = !full;
+  const result = blockers.map(m => m.name + ' (' + m.state + ')').join(', ');
+  summary.setText((checked ? 'Ready ' + party.members.filter(m => party.readyState(m.id) === 'yes').length + '/5. ' : 'Assemble five for the crossing. ') +
+    (result || (full ? checked ? 'All aboard.' : 'Run a ready check.' : 'Invite online guild members.')));
+  if (checked) sysline(summary._text);
+}
+reviewParty();
 function beginReadyCheck() {
   party.beginReadyCheck();
   party.setReady('you', true); // the caller stands ready by asking
   sysline('Ready check begun.');
-  readyClock = INSTRUMENTED ? null : { t: 0, answered: new Set(['you']) };
+  summary.setText('Waiting for the party…');
+  readyClock = { t: 0, answered: new Set(['you']) };
+  if (INSTRUMENTED) answer(5);
 }
 
 // group verbs from a frame's right-click (the menu CONSUMES — the standing ruling)
@@ -272,6 +288,7 @@ function passLead(m) {
 function removeFromGroup(m) {
   const name = m.name;
   party.removeMember(m.id);
+  reviewParty();
   sysline(`${name} has left the group.`);
 }
 
@@ -410,12 +427,14 @@ function removeFromGuild(soul) {
   });
 }
 function inviteToGroup(soul) {
+  if (party.members.some(m => m.name === soul.name) || !soul.online) return;
   if (party.members.length >= 5) { sysline('The group is full.'); return; }
   party.setMembers([...party.members, {
     id: idFor(soul.name), name: soul.name, level: soul.level,
     role: 'damage', portrait: 'portrait.brine',
     hp: 100 + soul.level, hpMax: 100 + soul.level, mp: 100, mpMax: 100,
   }]);
+  reviewParty();
   sysline(`${soul.name} joined the group.`);
 }
 
@@ -515,24 +534,23 @@ for (const [tag, speaker, message] of [
   const c = CHANNELS[tag];
   chat.log(`{color:${c.color}}[${c.tag}] ${speaker}:{/} ${message}`, 'CHAT', { ts: '' });
 }
+function answer(dt) {
+  if (!readyClock) return;
+  readyClock.t += dt;
+  party.members.forEach((m, i) => {
+    if (m.state === 'offline' || readyClock.answered.has(m.id) || readyClock.t < i * .48) return;
+    party.setReady(m.id, m.state === 'alive');
+    readyClock.answered.add(m.id);
+  });
+  if (readyClock.t > 2.1) { readyClock = null; reviewParty(true); }
+}
 if (!INSTRUMENTED) {
   const rng = hallRng(0x51de);
   let tChat = 4.5, tGuild = 11, tDrift = 1.6;
   let chatIx = 0;
   engine.ticker.add((dt) => {
     // the ready check answers: each living member confirms within a few breaths
-    if (readyClock) {
-      readyClock.t += dt;
-      for (const [id, at] of [['mora', 1.2], ['ezel', 2.3], ['brack', 3.4]]) {
-        if (readyClock.t >= at && !readyClock.answered.has(id)) {
-          readyClock.answered.add(id);
-          const m = party.memberOf(id);
-          if (m) party.setReady(id, m.state === 'alive');
-        }
-      }
-      if (readyClock.t > 6) { party.clearReadyCheck(); readyClock = null; }
-    }
-    // the chatter
+    answer(dt);
     tChat -= dt;
     if (tChat <= 0) {
       tChat = 6 + rng() * 7;
@@ -569,7 +587,7 @@ if (!INSTRUMENTED) {
 
 // ---- handles for a test driver ----
 window.__social = {
-  party, chat, chatHeader, channelSel, roster, ground, readyBtn, inviteBtn, motdEdit, targetText,
+  party, chat, chatHeader, channelSel, roster, ground, readyBtn, inviteBtn, motdEdit, targetText, fill, summary,
   guildWin: () => guildWin,
   onlineText, byName, rosterVerbsFor, invite, inviteToGroup, promote,
   sayBox: () => chat.field,
@@ -889,6 +907,8 @@ if (!ASSERT) {
       dup.dispose();
     }
 
+    fill.dispatch('click', {});
+    ok('substitutes can complete the ready check', party.members.length === 5 && party.members.every(m => party.readyState(m.id) === 'yes'));
     ok('close: no errors reached the console across the whole run', window.__errs.length === 0);
 
     Eldritch.reducedMotion = false;

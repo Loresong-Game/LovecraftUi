@@ -255,6 +255,7 @@ export class EldritchEngine {
     const tweensStepped = this.ticker.tweensStepped === true;
     this.ticker.tweensStepped = false;
     const pointerActive = this.pointerMoved;
+    const hadHooks = this.frameHooks.size > 0;
     const paintWasDirty = this.paintDirty;
 
     for (const n of [...this.frameHooks]) {
@@ -283,14 +284,15 @@ export class EldritchEngine {
       this.pointerMoved = false;
       this.hover.update(this.pointer.x, this.pointer.y, layoutRan);
     }
-    this._syncPass();
-
-    // The gate, evaluated last so requests made during hooks/layout/hover/sync count.
+    // Idle scenes keep the ticker and input alive. A hook that removed itself
+    // this tick still needs its last frame. Sync can request another frame.
     const active = this.alwaysRender || layoutRan || paintWasDirty || this.paintDirty ||
-      tweensStepped || this.frameHooks.size > 0 || !!this.bgScene ||
+      tweensStepped || hadHooks || this.frameHooks.size > 0 || !!this.bgScene ||
       pointerActive || this._renderRequests > 0;
+    if (!active) return;
     if (this._renderRequests > 0) this._renderRequests--;
-    if (active) this._render(dt, t);
+    this._syncPass();
+    this._render(dt, t);
   }
 
   _layoutPass() {

@@ -53,10 +53,17 @@ const _livePacks = new Set();  // packs holding GPU handles (Eldritch.destroy dr
 // is not shipped) and the IMAGE pipeline for sheet pixels.
 // Both retry and prioritize like the rest of the page; fetch() streams of large
 // bodies proved flaky against simple static servers and are not used here.
-function manifestUrl(base) { return new URL(`${String(base).replace(/\/+$/, '')}/manifest.mjs`, document.baseURI).href; }
-function sheetUrl(base, sheetId) { return new URL(`${String(base).replace(/\/+$/, '')}/${sheetId}.png`, document.baseURI).href; }
+// Dynamic requests issued by the staged site follow the importing module's release.
+function assetUrl(base, file) {
+  const url = new URL(String(base).replace(/\/+$/, '') + '/' + file, document.baseURI);
+  const owner = new URL(import.meta.url);
+  const revision = owner.searchParams.get('v');
+  if (revision && url.origin === owner.origin) url.searchParams.set('v', revision);
+  return url.href;
+}
+function manifestUrl(base) { return assetUrl(base, 'manifest.mjs'); }
+function sheetUrl(base, sheetId) { return assetUrl(base, sheetId + '.png'); }
 
-// ---- the manifest index: byKey resolves icon_id AND slug ----
 function loadIndex(base) {
   const url = manifestUrl(base);
   if (_manifests.has(url)) return _manifests.get(url);
@@ -115,8 +122,9 @@ function keyBlackToAlpha(ctx, w, h, url) {
 
 // ---- sheet pixels: decoded once per url, cached as a canvas (LRU-bounded) ----
 function loadSheet(url, keyBlack = true) {
-  const hit = _sheets.get(url);
-  if (hit) { _sheets.delete(url); _sheets.set(url, hit); return hit; } // LRU touch
+  const key = keyBlack ? url + '#keyed' : url;
+  const hit = _sheets.get(key);
+  if (hit) { _sheets.delete(key); _sheets.set(key, hit); return hit; } // LRU touch
   const p = new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
@@ -132,8 +140,8 @@ function loadSheet(url, keyBlack = true) {
     if (keyBlack) keyBlackToAlpha(art.ctx, img.naturalWidth, img.naturalHeight, url);
     return { canvas: art.canvas, ctx: art.ctx };
   });
-  _sheets.set(url, p);
-  p.catch(() => _sheets.delete(url));
+  _sheets.set(key, p);
+  p.catch(() => { if (_sheets.get(key) === p) _sheets.delete(key); });
   trimSheetCache();
   return p;
 }
@@ -253,7 +261,8 @@ export async function loadIconPack(opts = {}) {
   const keyBlack = opts.keyBlack !== false;
   const index = await loadIndex(base); // throws on a missing manifest: a browser NEEDS it
   const textures = new Map(); // sheetId -> THREE.Texture
-  const views = [];
+  const views = new Set();
+  let disposed = false;
 
   const pack = {
     list: index.list,
@@ -273,7 +282,7 @@ export async function loadIconPack(opts = {}) {
       await Promise.all([...new Set(sheetIds)].map(async (id) => {
         if (textures.has(id)) return;
         const sheet = await loadSheet(sheetUrl(base, id), keyBlack);
-        if (!textures.has(id)) textures.set(id, sheetTexture(sheet.canvas));
+        if (!disposed && !textures.has(id)) textures.set(id, sheetTexture(sheet.canvas));
       }));
     },
     texture(sheetId) { return textures.get(sheetId) ?? null; },
@@ -290,7 +299,12 @@ export async function loadIconPack(opts = {}) {
       v.repeat.set(1 / CELLS - e * 2, 1 / CELLS - e * 2);
       v.offset.set(rec.col / CELLS + e, (CELLS - 1 - rec.row) / CELLS + e);
       v.needsUpdate = true;
-      views.push(v);
+      views.add(v);
+      const forget = () => {
+        v.removeEventListener('dispose', forget);
+        views.delete(v);
+      };
+      v.addEventListener('dispose', forget);
       return v;
     },
     // Release every sheet outside `keep` - the browser's memory verb, so walking
@@ -306,10 +320,10 @@ export async function loadIconPack(opts = {}) {
       }
       return this;
     },
-    stats() { return { sheetsLoaded: textures.size, views: views.length }; },
+    stats() { return { sheetsLoaded: textures.size, views: views.size }; },
     dispose() {
+      disposed = true;
       for (const v of views) v.dispose();
-      views.length = 0;
       for (const tex of textures.values()) tex.dispose();
       textures.clear();
       _livePacks.delete(pack);

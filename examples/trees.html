@@ -4,27 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Lattices of Fate</title>
-<!-- @demo   Lattices of Fate: three disciplines on one chapter wall — a binder spends insight point by point, tier by tier, toward three separate ruins.
+<!-- @demo   Build a character with 25 points. Compare your bonuses across three disciplines and refund ranks to try another path.
      @shows  Eldritch, TalentPanes, RadialMenu, EldPopup, EldTooltip, UINode, QuadNode, TextNode, runAudit, hitTest, COLORS, FONTS
      @params ?freeze=1 — bit-stable snapshot boot; ?assert=1 — the in-page suite titles its own PASS count -->
-
-<!-- rebuild. The page ran one 22-rite dataset through three READINGS
-     (SkillTree tiers, TechTree eras, a raw chart) behind a SegmentedControl — and the
-     verdict on the whole family was "the tree logic is totally bugged; it makes
-     no sense what clicking things does." The graph skins died with that verdict. This
-     page is the WoW-Classic law now: THREE disciplines side by side over ONE unspent
-     pool, fixed tier grids with golden prerequisite arrows, ranks that climb n/m under
-     the pointer, a LEFT click that always means "learn one rank", a RIGHT click that
-     always means "unlearn one" (refused with the error voice when the build forbids
-     it), tiers that open at five points spent in that tree, and tooltips whose red
-     lines answer "why not" — one meaning per gesture, everywhere on the wall. The
-     reading cards fell with the readings: the lore lives in the tooltips, where a
-     talent screen keeps it. -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="shared/game.css">
 <link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -35,7 +24,7 @@ const __consoleError = console.error.bind(console);
 console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a); };
 </script>
 <script type="module">
-import { initShowcase, heading, displayFace } from './shared/game-ui.js';
+import { initShowcase, loadGameIcons, heading, displayFace } from './shared/game-ui.js';
 import {
   Eldritch, TalentPanes, RadialMenu, EldPopup, EldTooltip, UINode, QuadNode, TextNode,
   runAudit, hitTest, COLORS, FONTS,
@@ -114,9 +103,20 @@ const GAZE = { name: 'The Gaze', talents: [
 ] };
 
 // ---- the wall: three disciplines around ONE pool of insight ----
+const budget = 25;
+const bonuses = [
+  [WARD, 'Vitality', 100], [BLADE, 'Power', 12], [GAZE, 'Insight', 8],
+];
+for (const [tree, stat] of bonuses) for (const skill of tree.talents) {
+  skill.bonus = skill.tier + (tree === WARD ? 2 : 0);
+  skill.rankDesc = Array.from({ length: skill.maxRank }, (_, i) =>
+    '+' + ((i + 1) * skill.bonus) + ' ' + stat + ' from ' + skill.name);
+}
+const summary = new TextNode('', { size: 14, color: COLORS.quest, shadow: SHADOW });
+engine.layers.background.add(summary);
 const panes = new TalentPanes({
  plateSize: engine.width >= 1550 && engine.height >= 890 ? 64 : 48,
- points: 75, //: enough insight to walk several branches deep and SEE the laws work
+ points: budget,
  panes: [{ id: 'ward', data: WARD }, { id: 'blade', data: BLADE }, { id: 'gaze', data: GAZE }],
 });
 engine.layers.background.add(panes);
@@ -131,16 +131,16 @@ const names = [WARD, BLADE, GAZE].map(({ name }) => {
 // STYLE 1a.1: the caption names the VERBS, because the old wall left it unclear
 // what clicking anything would do.
 const caption = new TextNode(
-  'Click to learn a rank. Right-click to refund it. Every five points unlock a tier. Gold arrows mark mastered skills.',
+  'Spend 25 points. Click to learn, right-click to refund. Every 5 points in a tree unlock a tier.',
   { size: 14, color: COLORS.textMuted, shadow: SHADOW, maxWidth: 860, ellipsis: true });
 engine.layers.background.add(header, caption);
 
 // The legend, four fates now (the gilt joined at). The swatches are the real
 // plate textures, named — a player could not tell locked from open from taken.
-const legendTitle = new TextNode('Plate states', { size: 13, color: COLORS.textFaint, shadow: SHADOW });
+const legendTitle = new TextNode('Ranks', { size: 13, color: COLORS.textFaint, shadow: SHADOW });
 const LEGEND = [
   ['locked', 'Sealed'],
-  ['available', 'Open — click to learn'],
+  ['available', 'Open'],
   ['owned', 'Invested'],
   ['maxed', 'Mastered'],
 ].map(([state, label]) => ({
@@ -157,7 +157,14 @@ chrome.onLayout = function () {
   caption.setMaxWidth(Math.max(120, g.fw - 8));
   caption.setPos(M + 4, 64);
   const SW = 24;
-  legendTitle.setPos(g.W - 494, 29);
+  const totals = bonuses.map(([tree, stat, base], i) => {
+    const branch = panes.pane(['ward', 'blade', 'gaze'][i]);
+    return stat + ' ' + (base + tree.talents.reduce((n, skill) => n + skill.bonus * branch.getRank(skill.id), 0));
+  });
+  summary.setText(totals.join('     ·     '));
+  summary.setPos(g.W - summary.w - 28, 64);
+  const keyWidth = LEGEND.reduce((n, l) => n + SW + 6 + l.text.w + 22, legendTitle.w + 14);
+  legendTitle.setPos(g.W - keyWidth - 6, 29);
   let lx = legendTitle.x + legendTitle.w + 14;
   for (const l of LEGEND) {
     l.swatch.setRect(lx, 26, SW, SW);
@@ -182,20 +189,20 @@ window.treesApi = {
 };
 
 // ---- the ground circle: right-click on the wall opens the wheel —
-// the binder's own errands: the guarded Reset, and a grant of insight to play with.
+// The sample spends five points in a prerequisite so its next tier opens.
 const ground = new RadialMenu({
  ground: true, //: the radial chain's terminus — an unconsumed right-click lands here
  items: [
  { id: 'talents', label: 'Talents', children: [
  { id: 'reset', label: 'Reset Talents…' },
- { id: 'grant', label: 'Grant 5 Insight' },
+ { id: 'build', label: 'Try Ward build' },
  ] },
  ],
 });
 ground.on('select', ({ id, path }) => {
   if (path[0] !== 'talents') return;
   if (id === 'reset') panes.reset();
-  else if (id === 'grant') panes.setPoints(panes.points + 5, { silent: false });
+  else if (id === 'build') panes.restore({ points: budget - 5, ranks: { ward: { ward: 5 } } });
 });
 engine.bus.on('pointerdown', (e) => {
   if (e.button !== 2 || e.target) return;
@@ -213,7 +220,7 @@ const named = {
 };
 const PACK_SAGA = [WARD, BLADE, GAZE].flatMap(tree => tree.talents.map(({ icon }) =>
   ({ id: named[icon] ?? icon, as: icon })));
-const packReady = Eldritch.loadIcons({ base: '../assets/icons', fallback: 'glyph', icons: PACK_SAGA });
+const packReady = loadGameIcons(PACK_SAGA);
 if (FROZEN) await packReady;
 
 // ---- ?assert=1: the in-page suite (ad hoc; the page boots READY) ----
@@ -248,8 +255,8 @@ if (ASSERT) {
 
     ok('the wall mounts three disciplines of thirteen — thirty-nine plates on one pool',
       panes.pane('ward')._plates.size === 13 && panes.pane('blade')._plates.size === 13
-      && panes.pane('gaze')._plates.size === 13 && panes.points === 75
-      && panes.unspentText._text === Eldritch.strings.talentUnspent.replace('{0}', '75'));
+      && panes.pane('gaze')._plates.size === 13 && panes.points === 25
+      && panes.unspentText._text === Eldritch.strings.talentUnspent.replace('{0}', '25'));
 
     ok('every sealed tier states its price on the rail at boot',
       sciWard._rails.length === 4 && sciWard._rails.every((r) => r.visible === true));
@@ -268,13 +275,13 @@ if (ASSERT) {
     await wait(60);
     ok('a REAL left click learns one rank and drains the shared pool',
       spends.length === 1 && spends[0].tree === 'ward' && spends[0].id === 'ward'
-      && sciWard.getRank('ward') === 1 && panes.points === 74);
+      && sciWard.getRank('ward') === 1 && panes.points === 24);
 
     for (let i = 0; i < 4; i++) wardPlate.dispatch('click', {});
     ok('ranks climb to 5/5 and the plate wears the gilt',
       sciWard.getState('ward') === 'maxed'
       && wardPlate.bg.material.map === engine.textures.get('graphnode.maxed')
-      && wardPlate.badge._text === '5/5' && panes.points === 70);
+      && wardPlate.badge._text === '5/5' && panes.points === 20);
 
     // the NEW branches: the elbow chain brine→saltring
     // proves the prereq law on a branch that crosses columns, and the second
@@ -286,12 +293,12 @@ if (ASSERT) {
     sciWard._plates.get('brine').dispatch('click', {});
     ok('maxing brine opens the cross-column branch (the elbow arrow turns gold)',
       sciWard.getState('brine') === 'maxed' && sciWard.getState('saltring') === 'available'
-      && panes.points === 68);
+      && panes.points === 18);
     sciWard._plates.get('brine').dispatch('rightclick', { x: 0, y: 0 });
     sciWard._plates.get('brine').dispatch('rightclick', { x: 0, y: 0 });
     ok('the branch episode restores the board — brine refunds whole, the pool returns',
       sciWard.getRank('brine') === 0 && sciWard.getState('saltring') === 'locked-prereq'
-      && panes.points === 70);
+      && panes.points === 20);
 
     ok('five points open tier 2 IN THIS TREE ONLY — the gates are per discipline',
       sciWard.getState('scales') === 'available'
@@ -318,7 +325,7 @@ if (ASSERT) {
     pev('pointerup', scalesPlate.worldX + 24, scalesPlate.worldY + 24, { button: 2, buttons: 0 });
     await wait(60);
     ok('a REAL right click unlearns one rank, refunds the pool, and opens NO wheel',
-      sciWard.getRank('scales') === 0 && panes.points === 70
+      sciWard.getRank('scales') === 0 && panes.points === 20
       && ground.isOpen === false && (engine.radialShared?.isOpen ?? false) === false);
 
     // the refund verb on the keyboard: re-learn scales, then a REAL window Minus
@@ -329,10 +336,10 @@ if (ASSERT) {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: '-', cancelable: true, bubbles: true }));
     await wait(60);
     ok('Minus on the focused plate unlearns one rank and credits the pool (the keyboard refund)',
-      sciWard.getRank('scales') === 0 && panes.points === 70);
+      sciWard.getRank('scales') === 0 && panes.points === 20);
     const evDel = scalesPlate.dispatch('keydown', { key: 'Delete', code: 'Delete' });
     ok('Delete refuses an empty plate through the same oracle and is still consumed',
-      evDel.defaultPrevented === true && sciWard.getRank('scales') === 0 && panes.points === 70);
+      evDel.defaultPrevented === true && sciWard.getRank('scales') === 0 && panes.points === 20);
     engine.setFocus(null);
 
     const pool0 = panes.points;
@@ -356,7 +363,7 @@ if (ASSERT) {
     EldPopup.okBtn.dispatch('click', {});
     await wait(60);
     ok('the confirmed Reset refunds every point into the pool',
-      panes.getSpent() === 0 && panes.points === 75);
+      panes.getSpent() === 0 && panes.points === 25);
     sciWard._plates.get('moss').dispatch('click', {});
     panes.reset();
     await wait(60);
@@ -371,21 +378,20 @@ if (ASSERT) {
       panes.points === 3 && panes.pane('blade').getRank('blade') === 2 && panes.getSpent() === 2);
     panes.restore(snap);
     ok('serialize/restore round-trips the whole wall',
-      panes.getSpent() === 1 && sciWard.getRank('moss') === 1 && panes.points === 74);
+      panes.getSpent() === 1 && sciWard.getRank('moss') === 1 && panes.points === 24);
 
     // the ground circle: the wall's own errands through the nested wheel
     engine.bus.emit('pointerdown', { x: 200, y: 600, button: 2, pointerId: 63, target: null, native: null });
     await wait(60);
     ok('ground: a right-click on the wall opens the wheel', ground.isOpen === true);
-    const poolG = panes.points;
     ground._setIndex(0, false); // Talents
     ground.onActivate();
     await wait(40);
-    ground._setIndex(1, false); // Grant 5 Insight
+    ground._setIndex(1, false); // Try Ward build
     ground.onActivate();
     await wait(60);
-    ok('ground: the nested Grant pick banks five insight (an observable outcome)',
-      ground.isOpen === false && panes.points === poolG + 5);
+    ok('ground: the sample build spends five points and raises vitality',
+      ground.isOpen === false && panes.points === 20 && sciWard.getRank('ward') === 5 && summary._text.includes('Vitality 115'));
     panes.restore(snap); // the boot build back for the shot below
 
     // keyboard parity: a focused plate learns on Enter through the same path

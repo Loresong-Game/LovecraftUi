@@ -175,7 +175,7 @@ When spacing is in doubt, measure demo.html and copy it.
 
 ## 8. Atmosphere
 
-Demo and example pages keep `background` and `vignette` on (HUD-embed pages excepted).
+Use `background: false` behind an opaque scene or an embedded host. This avoids animating a second scene under the painting. Keep the vignette where it helps the foreground read.
 Emphasis comes from `accentGlow`/`accentFaint` washes, not hard bright borders. An
 `Accent3DNode` piece (orb-class) is a centerpiece — at most one per screen region. Dark
 empty space is part of the look; do not fill it with chrome.

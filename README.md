@@ -48,9 +48,10 @@ Requires WebGL2 (every current browser). No npm, no bundler — ES modules serve
 | `LICENSE`, `VERSION` | MIT license and version matching `Eldritch.version` |
 | `assets/site/` | Site styles and scripts, typefaces, engraving and 25 catalog previews |
 | `assets/game/` | Optional scenes, portraits, creature prints, equipment and sprite sheets |
+| `assets/game/icons/` | Compact demo sheets and index. Rebuild from the source cells with `scripts/pack-demo-icons.ps1` when the selections change. |
 | `assets/icons/` | Optional icon pack with 60 sheets and `manifest.mjs` |
 | `examples/` | Standalone pages, linked from `examples/index.html` |
-| `examples/shared/` | Demo fonts, boot helpers, illustration loaders and camp icon painters |
+| `examples/shared/` | Demo fonts, boot helpers, illustrations, round controls, clipboard fallback and the shared Crossing simulation |
 | `scripts/stage-site.mjs` | Prepares the static website from the current commit for publication |
 | `docs/GUIDE.md`, `API.md`, `COOKBOOK.md` | Construction guide, widget reference and composition recipes |
 | `docs/THEMING.md`, `STYLE.md` | Tokens, seed offsets, strings and design conventions |
@@ -426,7 +427,7 @@ move); level 0 restores every offset and the vignette EXACTLY; reducedMotion
 zeroes the tremor and holds a static depth; glyph corruption fell per the cut
 line.
 
-The lantern bearer (`examples/action-hud.html` is the scene):
+The Beacon Relay (`examples/action-hud.html`) uses the signal wheel.
 `RadialMenu({items, rOut, rIn, onSelect, getGamepads})` — the summoning circle: an
 own-raster annular wheel whose HIT AREA IS THE RING — a `containsPoint`
 override (the Spotlight precedent), so bounding-box corners and the center hole
@@ -512,7 +513,7 @@ set is `owned`, the path stays lit), clicking an open door commits loud `advance
 energy-counter recipes live on the page (three staggered `full` Cards, one
 claim; a `ResourceChip` gating plays by cost).
 
-The iron sights (`examples/shooter-hud.html` is the firefight):
+Viewfinder widgets (`examples/shooter-hud.html` uses them for spirit photography)
 `Reticle({style, size, spread, armLength, color})` — composable center styles
 (`dot | cross | circle | chevron`) over four spread arms whose offset IS the
 bloom: `setSpread(px)` moves bare quads so the hot path never repaints (NaN
@@ -890,14 +891,14 @@ exact-prior restore on `(true)`; see the COOKBOOK photo-mode recipe and
 `docs/THEMING.md` for the preset authoring walkthrough + colorblind guidance.
 
 The world kit (`examples/action-hud.html` swings a night quay):
-`WorldAnchorLayer({project})` — the consumer's camera fn `project(x, y, z) → {sx, sy,
+`WorldAnchorLayer({project, manual})` — the consumer's camera fn `project(x, y, z) → {sx, sy,
 visible}` parks UI nodes on world points: `anchor(node, target, {clampToEdge,
 edgeMargin, fadeWith, dx, dy})` centers the node on the projection each frame (one
 pooled frame hook, not per-anchor hooks; `target` may be a live object or a fn);
 `clampToEdge` pins it inside the viewport margins and reports the clamped direction
 to the node's `onEdge(dir|null)` (behind-camera points mirror across the screen
 center first); `fadeWith(target, p)` drives fxOpacity; `release(node)` detaches;
-disposing the layer drains every anchor and its tenants ·
+disposing the layer drains every anchor and its tenants. With `manual: true` the layer projects during layout and when you call `refresh()`.
 `OffscreenIndicator({icon, size, showWhenOnscreen})` — the packaged edge marker:
 hidden while its target is on screen, an accent arrow on the target-facing side
 while clamped (anchor it with `clampToEdge: true`) · `KeyGlyph(bind, {size})` —
@@ -1151,6 +1152,27 @@ leaves the functional controls and their fallback graphics available.
 
 Try the [liquid orbs](examples/demo.html#orbs) to see the health and mana
 colors inside the glass. The same shader drives the combat HUD and loading veil.
+
+## Example behavior and performance
+
+Start with [the gallery](docs/GALLERY.md) for the first moves and controls of
+all 25 pages. The games aim for a first encounter or a timed round lasting
+one to three minutes. Replaying levels, collecting story endings and following
+a longer card route are optional. The meter example and the menu flow both
+use [The Crossing](examples/shared/crossing.js). Voyages use three browser
+save slots. Practice routes record their best ratings separately.
+
+The demos use the original icon cells packed into two sheets. Only the
+Icon Vault needs the full index. Serve the existing files directly. After
+changing the demo icon selections, run `./scripts/pack-demo-icons.ps1` from
+Windows PowerShell to refresh the derived assets.
+
+When a scene is idle, the engine can skip synchronization and rendering
+while continuing to process input and ticker callbacks. Setters for
+`fxOpacity`, `fxScale` and the two effect offsets request a frame. Call
+`engine.requestRender()` after changing a material or texture directly.
+Use a frame hook for continuous effects. Custom `syncSelf()` implementations
+run on presented frames, so keep simulation updates in the ticker.
 
 ## Website releases
 

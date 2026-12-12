@@ -228,7 +228,9 @@ export class ProcessPanel extends UINode {
 
   // 0..1; the game clocks the burn (presentation only, the meters rule).
   setProgress(v) {
-    this._progress = Number.isFinite(v) ? clamp(v, 0, 1) : 0;
+    const progress = Number.isFinite(v) ? clamp(v, 0, 1) : 0;
+    if (progress === this._progress) return this;
+    this._progress = progress;
     this._paintArrow();
     return this;
   }

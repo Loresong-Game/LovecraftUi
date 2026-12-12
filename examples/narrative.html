@@ -3,22 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LovecraftUI — The Whispering Stage</title>
-<!-- @demo   Speak to the lighthouse keeper in his lantern room. Timed replies record obligations, the sanity slider can unlock a response, and readers can open the journal and harbor ledger.
-     @shows  LetterboxBars, TypewriterText, ChoiceList, Journal, DocumentViewer, SubtitleBar, SanityFX, DialogPanel, QuestTracker, LoadingVeil, EldToast, RadialMenu, Slider, TextNode
+<title>LovecraftUI — The Lighthouse Keeper</title>
+<!-- @demo   Read the harbor ledger to uncover a fourth answer. Follow the Keeper’s story and collect endings in your journal.
+     @shows  LetterboxBars, TypewriterText, ChoiceList, Journal, DocumentViewer, SubtitleBar, SanityFX, DialogPanel, QuestTracker, LoadingVeil, ArcGauge, Button, RadialMenu, Slider, TextNode
      @params ?freeze=1 — bit-stable snapshot boot (sanity 0, bars hidden, text landed) · ?assert=1 — the in-page suite titles its own PASS count -->
-
-<!-- the proof page. Advance the dialogue (the first press lands the typewriter,
-     the second advances — the classic gate), answer the timed choice before the ring
-     empties, watch the journal take the entry and the subtitle answer. The sanity
-     slider drives SanityFX: the parchment and the dialogue tremble on render-only
-     offsets (hit rects never move) while the vignette breathes; sanity 0 restores
-     every pixel exactly. The letterbox engages EldNotify do-not-disturb — sends
-     route to the log until the bars leave. -->
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="shared/game.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -31,7 +25,7 @@ console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a
 <script type="module">
 import {
   Eldritch, LetterboxBars, TypewriterText, ChoiceList, Journal, DocumentViewer,
-  SubtitleBar, SanityFX, DialogPanel, QuestTracker, LoadingVeil, EldToast,
+  SubtitleBar, SanityFX, DialogPanel, QuestTracker, LoadingVeil, ArcGauge, Button,
   RadialMenu, Slider, TextNode, EldNotify, EldEvents, COLORS, FONTS,
 } from '../src/lovecraft-ui.js';
 
@@ -46,7 +40,7 @@ const engine = await initGame(FROZEN ? { background: false, vignette: false, tim
   : ASSERT ? { background: false, vignette: true, timerDriven: true, contextMenu: false }
   : { contextMenu: false }); // the ground circle rides right-click
 
-loadGameIcons(['book']);
+const bookReady = loadGameIcons(['book']);
 
 window.engine = engine;
 portraitPrint(engine, 'portrait.player', 'investigator', .51, .40, .77);
@@ -72,21 +66,20 @@ engine.layers.background.add(dialog);
 
 const choice = new ChoiceList({
   width: 300,
-  timer: FROZEN || ASSERT ? 0 : 18,
+  timer: 0,
   choices: [
     { id: 'climb', text: 'Climb the tower' },
     { id: 'refuse', text: 'Refuse the summons' },
     // locked BY PLAY, not forever: the reason tells the player the way in, and
     // pushing the Sanity slider past the brink unlocks it (gateBurn below)
     { id: 'burn', text: 'Burn the ledger', disabled: true,
-      reason: 'A sane hand refuses the flame. Push Sanity past 65 and the choice opens.' },
-    { id: 'secret', text: 'The hidden door', hidden: true },
+      reason: 'A sane hand refuses the flame. Raise Dread to 65 and the choice opens.' },
+    { id: 'ship', text: 'Call the ship by name', disabled: true, reason: 'Find the lost ship in the harbor ledger.' },
   ],
 });
 engine.layers.background.add(choice);
-if (choice.timerRing) {
-  engine.layers.background.add(choice.timerRing);
-}
+const ring = new ArcGauge({ value: 30, max: 30, radius: 22, thickness: 4 });
+engine.layers.background.add(ring);
 
 const journal = new Journal({
   width: 380, height: 268,
@@ -106,65 +99,52 @@ const subtitles = new SubtitleBar({ width: 620, safeBottom: 40 });
 const sanity = new SanityFX({ targets: [dialog, journal, doc, choice], maxOffset: 2.5 });
 engine.layers.background.add(sanity);
 
-// ---- the arrival (absorbed from the retired dialogs-quests.html) ----
-// FROZEN skips the staging entirely: the settled scene IS the bit-stable baseline,
-// and a light page's capture races any delayed freeze stepping.
-// INSTRUMENTED, not just FROZEN/ASSERT: the veil is a CLOCK, and its progress at
-// census time decides where its flavour line sits over its own lit orb - the audit
-// caught exactly that as a contrast violation (1.22:1). A census must read the
-// resting stage, and a number that depends on when the screenshot fired is not a
-// measurement (the tutorial-beacon lesson, same shape).
 const INSTRUMENTED = FROZEN || ASSERT
   || params.has('audit') || params.has('torture') || params.has('resize');
-let veil = null;
+import { clock, line } from './shared/round.js';
+import { printsReady } from './shared/illustration.js';
+// Show real progress only when the illustration or icon takes time to arrive.
 if (!INSTRUMENTED) {
-  let loaded = 0;
-  veil = new LoadingVeil({ title: 'Making Landfall', flavor: 'The harbor smells of low tide and old promises.', value: 0 });
-  engine.layers.overlay.add(veil);
-  const stopLoad = engine.ticker.add((dt) => {
-    loaded = Math.min(100, loaded + dt * 80);
-    veil.setValue(loaded, { animate: false });
-    if (loaded >= 60) veil.setFlavor('Someone is waiting on the quay.');
-    if (loaded >= 100) { stopLoad(); veil.fadeOut(); }
-  });
+  let veil, completed = 0;
+  const reveal = setTimeout(() => {
+    veil = new LoadingVeil({ title: 'Approaching the lighthouse', value: completed * 50 });
+    engine.layers.overlay.add(veil);
+  }, 350);
+  const settle = () => {
+    clearTimeout(reveal);
+    if (veil && !veil.disposed) veil.fadeOut();
+    veil = null;
+  };
+  const expiry = setTimeout(settle, 2000);
+  Promise.allSettled([bookReady, printsReady()].map(p => p.finally(() => {
+    completed++;
+    if (veil && !veil.disposed) veil.setValue(completed * 50, { animate: false });
+  }))).then(() => { clearTimeout(expiry); settle(); });
+}
+let obligation, ended = false, clue = false, remaining = 30;
+const quests = new QuestTracker({ header: 'The lamp room', width: 214, quests: [] });
+const note = line('Click the dialogue to continue, or choose now. Read the ledger for a clue.', 15, COLORS.bone, { maxWidth: 500, multiline: true });
+const replay = new Button('Play again', { onClick: restart });
+engine.layers.background.add(quests, note, replay);
+function restart() {
+  if (obligation != null) quests.removeQuest(obligation);
+  obligation = quests.addQuest({ title: 'The missing vessel', objectives: [
+    { progress: '', text: 'Read the harbor ledger', done: false },
+    { progress: '', text: 'Answer the Keeper', done: false },
+  ] });
+  scriptAt = 0;
+  remaining = 30;
+  ended = clue = replay.visible = ring.visible = false;
+  choice.visible = sanityLabel.visible = sanitySlider.visible = true;
+  choice.setChoiceEnabled('ship', false);
+  sanitySlider.setValue(0, { silent: false });
+  dialog.setEntry(SCRIPT[0]);
+  for (const b of [ledgerButton, journalButton]) b.setChecked(false, { silent: false });
+  note.setText('Click the dialogue to continue, or choose now. Read the ledger for a clue.');
+  placeStage();
 }
 
-// ---- the obligations the parley leaves behind (absorbed from dialogs-quests) ----
-// A conversation that changes nothing is a cutscene. The choice commits into a real
-// tracker, so the scene has a consequence you can still see after it ends.
-const quests = new QuestTracker({ header: 'Current objective', width: 250, quests: [] });
-quests.visible = false;
-engine.layers.background.add(quests);
-let obligation = null;
-function takeObligation(id) {
-  if (obligation) return;
-  quests.visible = true;
-  obligation = quests.addQuest(id === 'climb' ? {
-    title: 'The Lamp Room',
-    objectives: [
-      { progress: '0/209', text: 'Climb to the lamp room', done: false },
-      { progress: '', text: 'Ask the lamp what it wants', done: false },
-    ],
-  } : {
-    title: 'The Drowned Correspondence',
-    objectives: [
-      { progress: '0/3', text: 'Recover the undelivered letters', done: false },
-      { progress: '', text: 'Return to the Keeper', done: false },
-    ],
-  });
-  EldToast.show({
-    title: 'Obligation Accepted',
-    message: id === 'climb' ? 'The Lamp Room' : 'The Drowned Correspondence',
-    variant: 'achievement', icon: 'book', duration: 4,
-  });
-}
-
-// ---- the controls ----
-// the "Letterbox" button is gone. Cinematic bars belong to the SCENE -
-// they close over the parley when it begins and lift when the choice is made, which is
-// what they are for. A button that toggles them demonstrates a method, not a moment.
-
-const sanityLabel = new TextNode('Sanity', {
+const sanityLabel = new TextNode('Dread', {
   font: FONTS.header, size: 13, smallCaps: true, letterSpacing: 2, color: COLORS.accent,
 });
 engine.layers.background.add(sanityLabel);
@@ -201,12 +181,14 @@ function placeStage() {
   ledgerButton.setPos(journalButton.x + journalButton.w + 12, top + 2);
   dialog.setPos(left, stageY);
   choice.setPos(left + dialog.w + 36, stageY);
-  choice.timerRing?.setPos(choice.x + choice.w + 12, stageY + 4);
+  ring.setPos(choice.x + choice.w + 12, stageY + 4);
+  note.setPos(left, stageY + dialog.h + 12);
+  replay.setPos(choice.x, choice.y + 28);
   sanityLabel.setPos(choice.x, choice.y + choice.h + 16);
   sanitySlider.setPos(choice.x + 78, sanityLabel.y - 5);
   journal.setPos(left, top + 59);
   doc.setPos(left + journal.w + 16, top + 59);
-  quests.setPos(W - 28 - quests.w, top + 62);
+  quests.setPos(doc.x + doc.w + 14, top + 62);
 }
 engine.bus.on('resize', placeStage);
 placeStage();
@@ -247,32 +229,54 @@ engine.bus.on('pointerdown', (e) => {
 
 // ---- the scene wiring ----
 // the bars close over the parley on the first advance and lift when the choice lands
+ledgerButton.on('change', () => {
+  if (!ledgerButton.checked || clue || ended) return;
+  clue = true;
+  choice.setChoiceEnabled('ship', true);
+  quests.updateObjective(obligation, 0, { done: true, progress: '✓' });
+  note.setText('The Grief of Wael. You can now call the ship by name.');
+});
 dialog.on('advance', () => {
+  if (ended || scriptAt === SCRIPT.length - 1) return;
   if (!bars.shown) bars.show();
-  placeStage();
-  scriptAt = (scriptAt + 1) % SCRIPT.length;
-  dialog.setEntry(SCRIPT[scriptAt]);
-});
-choice.on('choice', ({ id, timeout }) => {
-  if (bars.shown) bars.hide();
-  placeStage();
-  if (!timeout) takeObligation(id);
-  if (timeout) {
-    subtitles.say({ speaker: 'The Keeper', text: 'The tide does not wait on your nerve.', duration: 3 });
-    journal.addEntry({ id: 'hesit', title: 'Hesitation', body: 'I let the moment pass. The lamp stayed dark, and something in the dark stayed {i}patient{/}.' }, { silent: true });
-    return;
+  dialog.setEntry(SCRIPT[++scriptAt]);
+  if (scriptAt === SCRIPT.length - 1) {
+    ring.visible = true;
+    note.setText('Choose within 30 seconds. The journal and ledger pause the clock.');
+    ring.setValue(30, { animate: false });
   }
-  subtitles.say({ speaker: 'You', text: id === 'climb' ? 'Hand me the lantern, then.' : 'Find another fool for the stairs.', duration: 3 });
-  journal.addEntry({
-    id: 'step-' + id,
-    title: id === 'climb' ? 'The Climb' : 'The Refusal',
-    body: id === 'climb'
-      ? 'We took the stairs two hundred and nine steps up. The lamp room smelled of a struck match nobody had struck.'
-      : 'I would not climb. The Keeper wrote my name in the log regardless, in a hand that was not his.',
-  }, { silent: true });
+  placeStage();
 });
+const endings = {
+  ship: ['A safe return', 'You speak the name from the ledger. The lamp answers once. At dawn, twenty drowned sailors walk home.'],
+  climb: ['A new Keeper', 'On the last stair, the lamp takes your voice. From below, the old Keeper waves goodbye.'],
+  refuse: ['A dark coast', 'You set down the lantern. The bell tolls once for each ship that fails to reach the harbor.'],
+  burn: ['A debt erased', 'Fire eats the names. The lamp flares green. Nobody in town remembers the sea.'],
+  wait: ['Silence', 'The tide closes over the steps. Through the glass you see a second town, all its windows lit.'],
+};
+function finish(id) {
+  if (ended || (id === 'ship' && !clue) || (id === 'burn' && !burnOpen)) return;
+  ended = replay.visible = true;
+  choice.visible = sanitySlider.visible = sanityLabel.visible = ring.visible = false;
+  if (bars.shown) bars.hide();
+  const [title, body] = endings[id];
+  quests.updateObjective(obligation, 1, { done: id !== 'wait', progress: id === 'wait' ? '—' : '✓' });
+  dialog.setEntry({ speaker: title, text: body, portrait: 'portrait.player' });
+  subtitles.say({ speaker: 'The Keeper', text: 'So the ledger closes.', duration: 2 });
+  if (!journal.entries.some(e => e.id === id)) journal.addEntry({ id, title, body }, { silent: true });
+  note.setText('Ending recorded. Your journal keeps each ending you find this visit.');
+  placeStage();
+}
+choice.on('choice', e => finish(e.id));
+clock(engine, dt => {
+  if (!ring.visible || journal.visible || doc.visible || ground.isOpen || dialog.bodyText.isRevealing) return;
+  remaining = Math.max(0, remaining - dt);
+  ring.setValue(remaining, { animate: false });
+  if (!remaining) finish('wait');
+});
+restart();
+Object.assign(window.__narrative, { restart, finish, ring, clue: () => clue });
 
-// ---- READY / ASSERT ----
 if (!ASSERT) {
   setTimeout(async () => {
     if (FROZEN) await settleGameArt(engine);
@@ -355,7 +359,13 @@ if (!ASSERT) {
     choice.on('choice', (e) => burnPicks.push(e.id));
     choice._setIndex(choice.items.findIndex((it) => it.id === 'burn'), false);
     choice._select();
-    ok('gate: the unlocked choice actually fires', burnPicks.includes('burn'));
+    ok('gate: the unlocked choice actually fires', burnPicks.includes('burn') && ended);
+    restart();
+    ledgerButton.setChecked(true, { silent: false });
+    ok('reading the ledger opens the rescue', clue && !choice.items.find(i => i.id === 'ship').disabled);
+    finish('ship');
+    ok('the rescue enters the journal', journal.entries.some(e => e.id === 'ship'));
+    restart();
     sanitySlider.setValue(0, { silent: false });
 
     // ChoiceList timer: the ring drains and expiry commits a timeout

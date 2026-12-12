@@ -25,7 +25,7 @@ console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a
   <header class="site-header">
     <div class="wrap header-row">
       <a class="brand" href="../" aria-label="LovecraftUI home">
-        <img src="../assets/site/kraken-96.png" width="44" height="44" alt="">
+        <img decoding="async" src="../assets/site/kraken-96.png" width="44" height="44" alt="">
         <span>Lovecraft<i>UI</i></span>
       </a>
       <nav class="site-nav" aria-label="Main navigation">
@@ -41,7 +41,7 @@ console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a
       <div class="wrap">
         <span class="eyebrow"><span class="rule" aria-hidden="true"></span>LovecraftUI</span>
         <h1>Live <em>showcases</em></h1>
-        <p>Explore 25 interactive WebGL 2 demos. For the full controls, open a demo on a desktop at 1280 × 720 or larger.</p>
+        <p>Play 10 short games, try 10 widget examples or explore 5 developer tools. Use a desktop with WebGL 2 at 1280 × 720 or larger.</p>
       </div>
     </div>
     <div class="wrap directory">
@@ -63,116 +63,116 @@ console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a
         <section class="directory-group" id="components" aria-labelledby="components-title">
           <h2 id="components-title">Widgets and screens</h2>
           <ul class="directory-list">
-            <li><a href="demo.html">
-              <span class="card-media"><img src="../assets/site/previews/demo.webp" width="768" height="432" alt=""></span>
+            <li data-widgets="EldWindow EldPopup EldDragDrop EldTooltip EldEvents Button IconButton TextField Toggle Radio Slider Select ProgressBar EventLog Table UnitFrame Minimap QuestTracker CharacterPanel SettingsPanel Globe CastBar RadialMenu ImageNode"><a href="demo.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/demo.webp" width="768" height="432" alt=""></span>
               <h3>Widget showcase</h3>
-              <p>Try the windows, controls, menus, and HUD components together on one interactive page.</p></a></li>
-            <li><a href="trees.html">
-              <span class="card-media"><img src="../assets/site/previews/trees.webp" width="768" height="432" alt=""></span>
+              <p>Jump to a control, try a spell or open a character sheet. Follow a widget into the game that uses it.</p></a></li>
+            <li data-widgets="Eldritch TalentPanes RadialMenu EldPopup EldTooltip UINode QuadNode TextNode runAudit hitTest COLORS FONTS"><a href="trees.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/trees.webp" width="768" height="432" alt=""></span>
               <h3>Skill trees</h3>
-              <p>Spend and refund points across three disciplines with prerequisites and tier gates.</p></a></li>
-            <li><a href="social-hud.html">
-              <span class="card-media"><img src="../assets/site/previews/social-hud.webp" width="768" height="432" alt=""></span>
+              <p>Build a character with 25 points. Compare your bonuses across three disciplines and refund ranks to try another path.</p></a></li>
+            <li data-widgets="PartyPanel Table ChatBox Select EldWindow EldContextMenu EldPopup RadialMenu Button TextNode UINode QuadNode"><a href="social-hud.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/social-hud.webp" width="768" height="432" alt=""></span>
               <h3>Social HUD</h3>
-              <p>Sort the guild roster, switch chat channels, and run a party ready check.</p></a></li>
-            <li><a href="inventory.html">
-              <span class="card-media"><img src="../assets/site/previews/inventory.webp" width="768" height="432" loading="lazy" alt=""></span>
+              <p>Run a ready check. Find substitutes for missing party members, whisper to a guildmate and check again.</p></a></li>
+            <li data-widgets="ItemGrid EldContextMenu EldPopup EldDragDrop NumberField EventLog EldToast RadialMenu CharacterSheet"><a href="inventory.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/inventory.webp" width="768" height="432" loading="lazy" alt=""></span>
               <h3>Inventory and equipment</h3>
-              <p>Merge, split, swap, and equip item stacks across bags, a vendor, and a sealed chest.</p></a></li>
-            <li><a href="settings.html">
-              <span class="card-media"><img src="../assets/site/previews/settings.webp" width="768" height="432" loading="lazy" alt=""></span>
+              <p>Equip a charm, heal with a poultice and buy or sell supplies. Watch your health, equipment bonuses and purse change.</p></a></li>
+            <li data-widgets="Tabs Form KeybindField Slider Select ToggleLabel RadioLabel CheckList RadialMenu Button EldPopup EldToast UINode QuadNode"><a href="settings.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/settings.webp" width="768" height="432" loading="lazy" alt=""></span>
               <h3>Settings and keybinds</h3>
-              <p>Rebind keys, resolve conflicts, and apply or revert settings across tabs.</p></a></li>
-            <li><a href="meters.html">
-              <span class="card-media"><img src="../assets/site/previews/meters.webp" width="768" height="432" loading="lazy" alt=""></span>
+              <p>Try a sound mix or a new key binding, resolve conflicts and apply or revert your changes.</p></a></li>
+            <li data-widgets="SegmentedBar ArcGauge Badge attachBadge ResourceChip ResourceBar BigTimer StarRating SegmentedControl SpeedControl RadialMenu Button TextNode UINode"><a href="meters.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/meters.webp" width="768" height="432" loading="lazy" alt=""></span>
               <h3>Meters and readouts</h3>
-              <p>Compare live gauges, segmented bars, resource chips, and timers.</p></a></li>
-            <li><a href="meta-screens.html">
-              <span class="card-media"><img src="../assets/site/previews/meta-screens.webp" width="768" height="432" loading="lazy" alt=""></span>
+              <p>Sail 900 metres before the fog arrives. Watch the gauges, drift through squalls and repair the hull.</p></a></li>
+            <li data-widgets="MenuScreen MenuList TitleCard SaveSlotList LevelSelectGrid CreditsScroller RadialMenu EldWindow EldPopup EldToast Button TextNode UINode QuadNode ImageNode"><a href="meta-screens.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/meta-screens.webp" width="768" height="432" loading="lazy" alt=""></span>
               <h3>Menus and saves</h3>
-              <p>Move from title screen to save slots, difficulty selection, pause, and credits.</p></a></li>
-            <li><a href="tutorial.html">
-              <span class="card-media"><img src="../assets/site/previews/tutorial.webp" width="768" height="432" loading="lazy" alt=""></span>
+              <p>Choose a difficulty and save a voyage in one of three slots. Pause, resume and unlock practice routes.</p></a></li>
+            <li data-widgets="TutorialSequencer Spotlight Coachmark EldWindow ItemGrid ProgressBar EventLog RadialMenu Button Slider Select TextNode UINode QuadNode"><a href="tutorial.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/tutorial.webp" width="768" height="432" loading="lazy" alt=""></span>
               <h3>Guided tutorial</h3>
-              <p>Follow spotlights and coachmarks through an interactive ward-binding lesson.</p></a></li>
-            <li><a href="rich-text.html">
-              <span class="card-media"><img src="../assets/site/previews/rich-text.webp" width="768" height="432" loading="lazy" alt=""></span>
+              <p>Follow the spotlights to bind a ward, then restock the tray and try another sigil.</p></a></li>
+            <li data-widgets="EldWindow EventLog EldToast RadialMenu Button TextField VBox TextNode UINode QuadNode"><a href="rich-text.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/rich-text.webp" width="768" height="432" loading="lazy" alt=""></span>
               <h3>Rich text</h3>
-              <p>Edit styled text with inline icons, highlights, and clickable links.</p></a></li>
-            <li><a href="juice.html">
-              <span class="card-media"><img src="../assets/site/previews/juice.webp" width="768" height="432" loading="lazy" alt=""></span>
+              <p>Style a message, follow links in the story and send your own markup to the log or a notification.</p></a></li>
+            <li data-widgets="animateIn animateOut stagger EldNotify EldWindow RadialMenu Button Slider ToggleLabel EventLog VBox HBox GridBox UINode NineSliceNode QuadNode TextNode"><a href="juice.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/juice.webp" width="768" height="432" loading="lazy" alt=""></span>
               <h3>Motion and sound events</h3>
-              <p>Try transitions, stagger widget entrances, and inspect the sound events behind a gesture.</p></a></li>
+              <p>Reveal six rewards in sequence. Adjust the delay, listen to interface sounds and compare notification priorities.</p></a></li>
           </ul>
         </section>
         <section class="directory-group" id="tools" aria-labelledby="tools-title">
           <h2 id="tools-title">Developer tools</h2>
           <ul class="directory-list">
-            <li><a href="icon-browser.html">
-              <span class="card-media"><img src="../assets/site/previews/icon-browser.webp" width="768" height="432" loading="lazy" alt=""></span>
+            <li data-widgets="VirtualList VBox HBox TextField Select Button EldToast EldTooltip IconButton IconPalette iconBase glow noGlow RadialMenu UINode QuadNode TextNode"><a href="icon-browser.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/icon-browser.webp" width="768" height="432" loading="lazy" alt=""></span>
               <h3>Icon vault</h3>
-              <p>Search 3,840 painted icons, copy an ID, or register your own icon painters.</p></a></li>
-            <li><a href="theme-gallery.html">
-              <span class="card-media"><img src="../assets/site/previews/theme-gallery.webp" width="768" height="432" loading="lazy" alt=""></span>
+              <p>Search 3,840 icons by name or tag, filter by sheet and copy an icon ID or a code snippet.</p></a></li>
+            <li data-widgets="Eldritch brass aether EldWindow SegmentedControl Button TextField ToggleLabel Slider Select ProgressBar KeyGlyph ActionSlot RadialMenu TextNode UINode QuadNode COLORS FONTS"><a href="theme-gallery.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/theme-gallery.webp" width="768" height="432" loading="lazy" alt=""></span>
               <h3>Theme gallery</h3>
-              <p>Compare Verdigris, Brass, and Aether at different scales, then inspect the token overrides.</p></a></li>
-            <li><a href="embed.html">
-              <span class="card-media"><img src="../assets/site/previews/embed.webp" width="768" height="432" loading="lazy" alt=""></span>
+              <p>Compare three themes at four scales, change colors and texture seeds, then copy the setup code.</p></a></li>
+            <li data-widgets="EldWindow Button EldTooltip EventLog EldEvents VBox RadialMenu"><a href="embed.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/embed.webp" width="768" height="432" loading="lazy" alt=""></span>
               <h3>Embedded interface</h3>
-              <p>Run the interface in a scrolling host page and tear it down or restart it in place.</p></a></li>
-            <li><a href="binding.html">
-              <span class="card-media"><img src="../assets/site/previews/binding.webp" width="768" height="432" loading="lazy" alt=""></span>
+              <p>Remove and restore the interface over a moving harbor. Try scrolling the event log and the surrounding page.</p></a></li>
+            <li data-widgets="Store bind bindText bindEnabled DevPanel DebugConsole DebugInspector RadialMenu EldWindow Button Slider ToggleLabel TextField ProgressBar VBox TextNode"><a href="binding.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/binding.webp" width="768" height="432" loading="lazy" alt=""></span>
               <h3>Data binding and inspection</h3>
-              <p>Bind a game model to the HUD and inspect changes through a developer panel and console.</p></a></li>
-            <li><a href="big-data.html">
-              <span class="card-media"><img src="../assets/site/previews/big-data.webp" width="768" height="432" loading="lazy" alt=""></span>
+              <p>Use sliders or console commands to change the same character. Inspect a widget and save your window layout.</p></a></li>
+            <li data-widgets="EldWindow EventLog Table VirtualList EldToast RadialMenu Button TextField ToggleLabel TextNode UINode QuadNode"><a href="big-data.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/big-data.webp" width="768" height="432" loading="lazy" alt=""></span>
               <h3>Large datasets</h3>
-              <p>Sort a 5,000-row table and navigate a virtualized list of 10,000 entries.</p></a></li>
+              <p>Filter and sort 5,000 items, jump between rows and watch the virtual list reuse its visible controls.</p></a></li>
           </ul>
         </section>
         <section class="directory-group" id="game-screens" aria-labelledby="game-screens-title">
           <h2 id="game-screens-title">Game interfaces</h2>
           <ul class="directory-list">
-            <li><a href="game-hud.html">
-              <span class="card-media"><img src="../assets/site/previews/game-hud.webp" width="768" height="432" loading="lazy" alt=""></span>
+            <li data-widgets="UnitFrame ActionBar Globe CastBar Minimap QuestTracker ChatBox ProgressBar FloatText EldToast EldDragDrop RadialMenu UINode QuadNode ImageNode"><a href="game-hud.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/game-hud.webp" width="768" height="432" loading="lazy" alt=""></span>
               <h3>Combat HUD</h3>
-              <p>Watch the Star-Spawn’s health over the flooded nave, invoke rites from the belt, and follow the combat log.</p></a></li>
-            <li><a href="action-hud.html">
-              <span class="card-media"><img src="../assets/site/previews/action-hud.webp" width="768" height="432" loading="lazy" alt=""></span>
-              <h3>Action HUD</h3>
-              <p>Watch the Harbor Warden’s phases, choose a weapon, and raise the lantern on the moonlit quay.</p></a></li>
-            <li><a href="deckbuilder.html">
-              <span class="card-media"><img src="../assets/site/previews/deckbuilder.webp" width="768" height="432" loading="lazy" alt=""></span>
+              <p>Cast Fire to wake the Star-Spawn. Block a wave with Ward, interrupt it with Silence or recover sanity with Focus.</p></a></li>
+            <li data-widgets="Action HUD RadialMenu BossBar ArcGauge CompassStrip WorldAnchorLayer OffscreenIndicator InteractPrompt InputPrompt KeyGlyph ActionBar EldDragDrop TitleCard TextNode UINode QuadNode NineSliceNode ImageNode"><a href="action-hud.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/action-hud.webp" width="768" height="432" loading="lazy" alt=""></span>
+              <h3>Beacon Relay</h3>
+              <p>Press Q to choose a signal. Turn with A and D, then hold E to light three beacons before the fog arrives.</p></a></li>
+            <li data-widgets="Card HandFan Pile RunMap CARD_SIZES WorldAnchorLayer ResourceChip SegmentedBar ProgressBar FloatText TitleCard RadialMenu Button TextNode UINode QuadNode NineSliceNode ImageNode"><a href="deckbuilder.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/deckbuilder.webp" width="768" height="432" loading="lazy" alt=""></span>
               <h3>Deckbuilder</h3>
-              <p>Read each creature’s intent, drag an illustrated rite from your hand, and choose a reward and route.</p></a></li>
-            <li><a href="strategy-hud.html">
-              <span class="card-media"><img src="../assets/site/previews/strategy-hud.webp" width="768" height="432" loading="lazy" alt=""></span>
+              <p>Drag attacks onto a creature, use wards to block incoming damage and choose a new card after each victory.</p></a></li>
+            <li data-widgets="SelectionMarquee CommandCard BuildQueue TacticalMap TalentPanes ResourceBar SpeedControl RadialMenu EldNotify EldWindow EldTooltip EventLog VBox TextNode UINode QuadNode COLORS ImageNode"><a href="strategy-hud.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/strategy-hud.webp" width="768" height="432" loading="lazy" alt=""></span>
               <h3>Strategy HUD</h3>
-              <p>Muster thralls on a coastal chart, issue orders at the West Bell, and spend insight on research.</p></a></li>
-            <li><a href="survival-hud.html">
-              <span class="card-media"><img src="../assets/site/previews/survival-hud.webp" width="768" height="432" loading="lazy" alt=""></span>
+              <p>Press E to rally at the bell. Hold off three waves with recruits, research and repairs.</p></a></li>
+            <li data-widgets="RecipeBrowser ProcessPanel CompassStrip DayDial ItemGrid ResourceBar RadialMenu EldWindow EldNotify EldToast Button VBox HBox TextNode UINode ImageNode"><a href="survival-hud.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/survival-hud.webp" width="768" height="432" loading="lazy" alt=""></span>
               <h3>Survival HUD</h3>
-              <p>Turn toward the winter campfire, cook your catch, and open the chest or recipes as supplies run low.</p></a></li>
-            <li><a href="narrative.html">
-              <span class="card-media"><img src="../assets/site/previews/narrative.webp" width="768" height="432" loading="lazy" alt=""></span>
+              <p>Keep the camp alive for 90 seconds. Craft a cloak, cook fish and spend timber on warmth and water.</p></a></li>
+            <li data-widgets="LetterboxBars TypewriterText ChoiceList Journal DocumentViewer SubtitleBar SanityFX DialogPanel QuestTracker LoadingVeil ArcGauge Button RadialMenu Slider TextNode"><a href="narrative.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/narrative.webp" width="768" height="432" loading="lazy" alt=""></span>
               <h3>Narrative dialogue</h3>
-              <p>Hear the lighthouse keeper’s story, answer before time runs out, and revisit the journal or harbor ledger.</p></a></li>
-            <li><a href="shooter-hud.html">
-              <span class="card-media"><img src="../assets/site/previews/shooter-hud.webp" width="768" height="432" loading="lazy" alt=""></span>
-              <h3>Shooter HUD</h3>
-              <p>Sight four harbor creatures across the tidal causeway, reload under fire, and hold the Drowned Chapel.</p></a></li>
-            <li><a href="tycoon.html">
-              <span class="card-media"><img src="../assets/site/previews/tycoon.webp" width="768" height="432" loading="lazy" alt=""></span>
+              <p>Read the harbor ledger to uncover a fourth answer. Follow the Keeper’s story and collect endings in your journal.</p></a></li>
+            <li data-widgets="Shooter HUD Reticle HitMarker AmmoCounter DamageIndicator Killfeed CompassStrip SegmentedBar WorldAnchorLayer TitleCard InputPrompt RadialMenu TextNode UINode QuadNode NineSliceNode ImageNode"><a href="shooter-hud.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/shooter-hud.webp" width="768" height="432" loading="lazy" alt=""></span>
+              <h3>Spectral Survey</h3>
+              <p>Pan across the chapel, hold a spirit in focus and take three photographs of each apparition before the fog closes in.</p></a></li>
+            <li data-widgets="LineChart BarChart TreeTable NotificationCenter SpeedControl ResourceChip RadialMenu Window Button TextNode UINode QuadNode NineSliceNode"><a href="tycoon.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/tycoon.webp" width="768" height="432" loading="lazy" alt=""></span>
               <h3>Tycoon dashboard</h3>
-              <p>Read the city’s income and expenses, expand the 5,000-row ledger, and investigate an advisor’s report.</p></a></li>
-            <li><a href="arcade.html">
-              <span class="card-media"><img src="../assets/site/previews/arcade.webp" width="768" height="432" loading="lazy" alt=""></span>
+              <p>Reach 16,000 coins in three months. Fund improvements or take an immediate grant, then check the forecast against the ledger.</p></a></li>
+            <li data-widgets="ScoreTally LevelSelectGrid StarRating BigTimer attachBadge FloatText RadialMenu Button TextNode UINode QuadNode NineSliceNode"><a href="arcade.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/arcade.webp" width="768" height="432" loading="lazy" alt=""></span>
               <h3>Match-three arcade</h3>
-              <p>Swap stones on a tide-pool board, chain cascades, and spend the remaining moves before the tally.</p></a></li>
-            <li><a href="mud-hud.html">
-              <span class="card-media"><img src="../assets/site/previews/mud-hud.webp" width="768" height="432" loading="lazy" alt=""></span>
+              <p>Swap adjacent stones and chain cascades. Bank 400 points or risk the remaining moves to earn more stars.</p></a></li>
+            <li data-widgets="BodyDoll EquipmentRack ChatBox ItemGrid EldContextMenu EldNotify EldDragDrop ResourceBar RadialMenu Button EldTooltip UINode ImageNode"><a href="mud-hud.html">
+              <span class="card-media"><img decoding="async" src="../assets/site/previews/mud-hud.webp" width="768" height="432" loading="lazy" alt=""></span>
               <h3>Text adventure HUD</h3>
-              <p>Explore the drowned vestibule through linked prose, a room chart, typed equipment slots, and wound commands.</p></a></li>
+              <p>Take the key and escape the flooded cells. Use the map, click commands or type your own in the chat box.</p></a></li>
           </ul>
         </section>
       </div>
@@ -186,7 +186,7 @@ console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a
   <footer class="site-footer catalog-footer">
     <div class="wrap footer-row">
       <a class="brand" href="../" aria-label="LovecraftUI home">
-        <img src="../assets/site/kraken-96.png" width="32" height="32" alt="">
+        <img decoding="async" src="../assets/site/kraken-96.png" width="32" height="32" alt="">
         <span>Lovecraft<i>UI</i></span>
       </a>
       <span class="version">v1.0.0</span>

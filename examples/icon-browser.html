@@ -4,21 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Icon Browser</title>
-<!-- @demo   The Icon Vault: the full 3,840-icon pack on a virtualized shelf — search by name/slug/type/tag, filter by category or sheet, walk the shelves from ONE tab stop, and click or Enter a tile for its record and a copy-ready usage snippet. Sheets stream in as the grid reaches them and are released behind it, so browsing all sixty never accumulates sixty uploads.
+<!-- @demo   Search 3,840 icons by name or tag, filter by sheet and copy an icon ID or a code snippet.
      @shows  VirtualList, VBox, HBox, TextField, Select, Button, EldToast, EldTooltip, IconButton, IconPalette, iconBase, glow, noGlow, RadialMenu, UINode, QuadNode, TextNode
      @params ?freeze=1 — bit-stable snapshot boot: with painted shelves · ?assert=1 — the in-page suite titles its own PASS count · ?torture=1 — the states walker runs on a BOUNDED shelf so the walk fits the test suite's virtual-time budget · ?shotdata=1 — the page photographs its own settled frame into a hidden #shotdata node -->
-
-<!-- The proof page for the optional icon pack (assets/icons). Every tile is a
-     texture.clone() view windowed onto one 128px cell of a 1024x1024 sheet;
-     clones share .source, so a sheet uploads once and the whole vault costs ZERO
-     atlas entries. pack.trim releases the shelves the grid has scrolled past.
-
-     Wait for the decoded first two sheets on frozen boots too. -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="shared/game.css">
 <link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -92,7 +87,7 @@ engine.layers.background.add(countText);
 // `frame:` makes the box own its background and folds the frame's slice insets
 // into its padding, so nothing in this rail is hand-placed arithmetic (the /
 // law the rest of the gallery follows).
-const rail = new VBox({ frame: 'panel.dark', padding: 10, gap: 8 });
+const rail = new VBox({ frame: 'panel.dark', padding: 10, gap: 8, autoWidth: false, autoHeight: false });
 const railHead = new TextNode('Search the shelves', {
   font: FONTS.header, size: 11, smallCaps: true, letterSpacing: 2, color: COLORS.bone, shadow,
 });
@@ -227,12 +222,11 @@ function select(rec) {
   rail.invalidateLayout();
   seatColWash();
 }
+import { copyText } from './shared/copy.js';
 function copySel(kind) {
   if (!selected) return;
   const text = kind === 'id' ? selected.id : snippetFor(selected);
-  window.__copied = text;
-  navigator.clipboard?.writeText?.(text)?.catch?.(() => {});
-  EldToast.show({ title: kind === 'id' ? 'Icon id copied' : 'Snippet copied', message: selected.id, duration: 2 });
+  copyText(text, kind === 'id' ? 'Icon ID copied' : 'Snippet copied');
 }
 
 // ---- shelf memory: sheets are released behind the scroll ----
@@ -284,6 +278,16 @@ function trimShelves() {
 
 // ---- the grid: a virtualized shelf of tiles, ONE tab stop ----
 const pendingSheets = new Set();
+let refreshPending = false;
+function refreshSoon() {
+  if (refreshPending) return;
+  refreshPending = true;
+  const off = engine.ticker.add(() => {
+    off();
+    refreshPending = false;
+    if (!list.disposed) list.refresh();
+  });
+}
 let rebinds = 0; // every row rebind the list asks for: the churn gauge the pins read
 // The streaming fetch, shared by renderRow and the suite. A shelf that fails to
 // load refuses QUIETLY — the pack is an optional download, so a 404 sheet is
@@ -294,7 +298,7 @@ const streamShelf = (s) => {
   if (!pack || pendingSheets.has(s)) return null;
   pendingSheets.add(s);
   return pack.ensure([s])
-    .then(() => { pendingSheets.delete(s); touchSheet(s); list.refresh(); })
+    .then(() => { pendingSheets.delete(s); touchSheet(s); refreshSoon(); })
     .catch((err) => { pendingSheets.delete(s); console.warn(`LovecraftUI icon vault: shelf ${s} did not load (${err?.message ?? err}).`); });
 };
 const list = new VirtualList({
@@ -336,9 +340,15 @@ const list = new VirtualList({
     const missing = new Set();
     node._tiles.forEach((slot, i) => {
       const rec = row[i] ?? null;
+      if (slot._rec === rec && slot._view) return;
       slot._rec = rec;
       slot.visible = !!rec;
-      if (!rec) return;
+      if (!rec) {
+        slot._view?.dispose();
+        slot._view = null;
+        slot._icon.setTexture(null);
+        return;
+      }
       slot.setPos(i * PITCH, Math.round((PITCH - TILE) / 2));
       slot._view?.dispose();
       slot._view = null;
@@ -555,7 +565,10 @@ if (!ASSERT) {
     const count0 = engine.textures.count;
     const vC = pack.view('ico-0100');
     ok('budget: the whole vault costs ZERO atlas entries', engine.textures.count === count0 && vC !== null);
+    const held = pack.stats().views;
     vA.dispose(); vB.dispose(); vC.dispose();
+    for (let i = 0; i < 100; i++) pack.view('ico-0001').dispose();
+    ok('releasing tiles drops every view reference', pack.stats().views === held - 3);
 
     // filters drive the real pipeline
     search.setValue('ember', { silent: false });

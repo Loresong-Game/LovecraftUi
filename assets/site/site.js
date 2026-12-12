@@ -32,21 +32,29 @@ function enableCatalog(controls) {
   const search = controls.querySelector('input');
   const category = controls.querySelector('select');
   const count = controls.querySelector('output');
-  const groups = document.querySelectorAll('.directory-group');
   const empty = document.querySelector('.no-results');
   const normalize = value => value.toLowerCase().replace(/[-_]/g, ' ');
+  const groups = [...document.querySelectorAll('.directory-group')].map(group => ({
+    group,
+    items: [...group.querySelectorAll('li')].map(item => {
+      const link = item.querySelector('a');
+      const widgets = item.dataset.widgets || '';
+      const terms = widgets.replace(/([a-z])([A-Z])/g, '$1 $2');
+      const text = normalize([link.textContent, link.getAttribute('href'), widgets, terms].join(' '));
+      return { item, text };
+    }),
+  }));
 
   function filter() {
     const words = normalize(search.value).trim().split(/\s+/);
     let total = 0;
-    for (const group of groups) {
+    for (const { group, items } of groups) {
       let matches = 0;
       const inCategory = !category.value || category.value === group.id;
-      for (const item of group.querySelectorAll('li')) {
-        const link = item.querySelector('a');
-        const text = normalize(link.textContent + ' ' + link.getAttribute('href'));
-        item.hidden = !(inCategory && words.every(word => text.includes(word)));
-        if (!item.hidden) matches++;
+      for (const { item, text } of items) {
+        const match = inCategory && words.every(word => text.includes(word));
+        if (item.hidden === match) item.hidden = !match;
+        if (match) matches++;
       }
       group.hidden = matches === 0;
       total += matches;

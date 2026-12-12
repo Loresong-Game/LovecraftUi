@@ -4,24 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Rich Text</title>
-<!-- @demo   The markup sampler: styled runs, inline icons, a live editor, non-Latin torture strings on a scriptorium desk — and every column re-wraps live as its window resizes.
+<!-- @demo   Style a message, follow links in the story and send your own markup to the log or a notification.
      @shows  EldWindow, EventLog, EldToast, RadialMenu, Button, TextField, VBox, TextNode, UINode, QuadNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, seeded log) · ?assert=1 — the in-page suite titles its own PASS count -->
-
-<!-- the proof page, rebuilt on the layout engine (the design requirement): every body
-     TextNode rides fitWidth (the reflow contract — width is a layout INPUT), the
-     content columns glue themselves to the window lane, and resizing a window
-     re-wraps every sample live. Window one samples every markup form ({color}/{b}/
-     {i}/{icon}/escapes) plus run-preserving wrap and a lane-tracked ellipsis. Window
-     two is a live editor: type markup, watch it render, submit into a markup-opted
-     EventLog or toast it. Window three tortures the measurer with CJK, Cyrillic,
-     Greek, Arabic (RTL is a documented limitation — everything renders
-     left-to-right), and unbroken tokens — all reflowing with the window. -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="shared/game.css">
 <link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -38,7 +30,7 @@ import { initShowcase, heading } from './shared/game-ui.js';
 import {
   Eldritch, EldWindow, EldToast,
   Button, TextField, EventLog, RadialMenu,
-  VBox, TextNode, UINode, QuadNode,
+  VBox, HBox, TextNode, UINode, QuadNode,
   runAudit, COLORS, FONTS,
 } from '../src/lovecraft-ui.js';
 
@@ -143,7 +135,11 @@ const samplerWin = EldWindow.create({
       'A {link:door}heavy oaken door{/} stands {hl:#3a2a10}{color:#e8d86a}ajar{/}{/}; a {link:rat}grey rat{/} watches.',
       { size: 13, color: COLORS.text, markup: true, fitWidth: true, shadow });
     prose.interactive = true; // the raw-TextNode link opt-in
-    prose.on('linkclick', (e) => EldToast.show({ title: 'linkclick', message: `{b}${e.id}{/} — "${e.text}"`, markup: true, duration: 2.5 }));
+    prose.on('linkclick', e => EldToast.show({
+      title: e.id === 'door' ? 'The oak door' : 'A curious rat',
+      message: e.id === 'door' ? 'Locked from within. A paw print marks the latch.' : 'It drops a brass key and disappears.',
+      icon: 'book', duration: 3,
+    }));
     root.add(prose);
 
     // the ellipsis clamp follows the lane (single-line truncation cannot ride
@@ -181,7 +177,7 @@ const quillWin = EldWindow.create({
     preview.setText(field.value);
     field.on('input', (e) => preview.setText(e.value));
 
-    const toastBtn = new Button('Toast It', {
+    const toastBtn = new Button('Notify', { minWidth: 100,
       onClick: () => EldToast.show({
         title: 'The Quill Speaks', message: field.value, variant: 'info', icon: 'book', markup: true,
       }),
@@ -191,11 +187,20 @@ const quillWin = EldWindow.create({
     // the retrofit corner: a markup-opted scrollback — Enter in the field writes into it
     const log = new EventLog({ width: 400, height: 80, markup: true, register: false });
     field.on('submit', (e) => { if (e.value.trim()) log.log(e.value, 'QUILL'); });
-    if (FROZEN) log.append('[--:--:--]', 'QUILL', 'Lines land here {icon:book} styled.');
-    else log.log('Lines land here {icon:book} styled.', 'QUILL');
+    if (FROZEN) log.append('[--:--:--]', 'QUILL', 'Press Enter to add your line here.');
+    else log.log('Press Enter to add your line here.', 'QUILL');
 
     log.layoutFlex = 1; // the scrollback absorbs the lane's leftover height
-    root.add(preview, field, toastBtn, log);
+    const actions = new HBox({ gap: 6 });
+    function wrap(tag) {
+      const s = field.value;
+      const value = s.startsWith(tag) && s.endsWith('{/}') ? s.slice(tag.length, -3) : tag + s + '{/}';
+      field.setValue(value);
+      preview.setText(field.value);
+    }
+    actions.add(new Button('Bold', { minWidth: 88, onClick: () => wrap('{b}') }),
+      new Button('Gold', { minWidth: 88, onClick: () => wrap('{color:#e8c86a}') }), toastBtn);
+    root.add(preview, field, actions, log);
     const glue = root.onLayout;
     root.onLayout = function () {
       const bh = win.contentArea.boxH;

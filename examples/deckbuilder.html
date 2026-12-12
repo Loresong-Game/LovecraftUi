@@ -4,30 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Deckbuilder</title>
-<!-- @demo   Fight across a candlelit table with ten illustrated rites. Read each enemy’s intent above its portrait, spend energy or build ward, then choose a reward and the next route.
+<!-- @demo   Drag attacks onto a creature, use wards to block incoming damage and choose a new card after each victory.
      @shows  Card, HandFan, Pile, RunMap, CARD_SIZES, WorldAnchorLayer, ResourceChip, SegmentedBar, ProgressBar, FloatText, TitleCard, RadialMenu, Button, TextNode, UINode, QuadNode, NineSliceNode, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (static board, fan of five, map parked) · ?pose=hover with ?freeze=1 — lifted hand card · ?assert=1 — the in-page suite titles its own PASS count -->
-
-<!-- the proof page, rebuilt as a playable fight; gave the
-     drag THE AIM LAW (attack cards rarely landed — the release
- had to hit the plate's very box). Drag a card out: the valid foes glow
-     faint, the NEAREST one locks bright as the aim, and the release lands the
-     Harm on the AIMED foe wherever the drop falls on open board (witchflame
-     still burns ALL from anywhere; Rites and Lore play over open board with no
-     aim lit). Every hit sweeps the enemy's bar (the house 0.3s), flashes its
-     plate film, shakes it on render offsets, and floats the number. End Turn
-     resolves in beats: the hand flies to the discard, every living enemy KEEPS
-     its telegraph (attack soaks through ward first; gather heals), fresh
-     intents roll, energy refills, and five cards deal in from the mound. Kill
-     the table: a reward rises, the map's doors open, and each advance seeds a
-     harder floor — the top of the run (or a guttered candle) reseeds floor
-     one. Escape cancels a live drag (B7), a second finger is deaf (C3), chrome
-     occludes the board (C10). Target arrow, hover-inspect zoom, and the
-     exhaust pile stay on the cut line. -->
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="shared/game.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -186,7 +171,7 @@ place(backdrop, function () {
 engine.layers.background.add(backdrop);
 
 // ---- the world: enemy plates seated by the anchor layer, intents riding above ----
-const anchors = new WorldAnchorLayer({ project });
+const anchors = new WorldAnchorLayer({ project, manual: true });
 engine.layers.background.add(anchors);
 
 const SPOTS = [{ x: -340, y: 60, z: -140 }, { x: 60, y: 60, z: -320 }, { x: 380, y: 60, z: -100 }];
@@ -262,11 +247,11 @@ const DECK = [
   { id: 'drowning-grip', name: 'Drowning Grip', cost: 2, type: 'Harm', body: 'Deal {b}3{/} harm.', art: 'arrows', rarity: 'common' },
   { id: 'pale-ward', name: 'Pale Ward', cost: 1, type: 'Rite', body: 'Gain {b}3{/} ward.', art: 'shield', rarity: 'rare' },
   { id: 'forbidden-page', name: 'Forbidden Page', cost: 1, type: 'Lore', body: 'Draw {b}2{/} cards.', art: 'book', rarity: 'rare' },
-  { id: 'witchflame', name: 'Witchflame', cost: 2, type: 'Harm', body: 'Deal {b}2{/} harm to ALL.', art: 'fireball', rarity: 'epic' },
-  { id: 'last-kiss', name: 'The Last Kiss', cost: 3, type: 'Harm', body: 'Deal {b}6{/} harm.', art: 'deathkiss', rarity: 'legendary' },
+  { id: 'witchflame', name: 'Witchflame', cost: 2, type: 'Harm', body: 'Deal {b}4{/} harm to ALL.', art: 'fireball', rarity: 'epic' },
+  { id: 'last-kiss', name: 'The Last Kiss', cost: 2, type: 'Harm', body: 'Deal {b}10{/} harm.', art: 'deathkiss', rarity: 'legendary' },
   { id: 'salt-circle', name: 'Salt Circle', cost: 0, type: 'Rite', body: 'Gain {b}1{/} ward.', art: 'shield', rarity: 'common' },
   { id: 'tide-reading', name: 'Tide Reading', cost: 1, type: 'Lore', body: 'Draw {b}1{/} card.', art: 'book', rarity: 'common' },
-  { id: 'harpoon-cast', name: 'Harpoon Cast', cost: 2, type: 'Harm', body: 'Deal {b}4{/} harm.', art: 'arrows', rarity: 'rare' },
+  { id: 'harpoon-cast', name: 'Harpoon Cast', cost: 1, type: 'Harm', body: 'Deal {b}6{/} harm.', art: 'arrows', rarity: 'rare' },
   { id: 'candle-vigil', name: 'Candle Vigil', cost: 0, type: 'Rite', body: 'Mend {b}2{/} hurt.', art: 'blindinglight', rarity: 'common' },
 ];
 // One landscape print per definition. The hand, pile browser and rewards all
@@ -298,8 +283,8 @@ loadPlate('rite-cards').then(async sheet => {
 // what each card DOES — the page's rules table
 const EFFECTS = {
   'lantern-oath': { ward: 2 }, 'drowning-grip': { harm: 3 }, 'pale-ward': { ward: 3 },
-  'forbidden-page': { draw: 2 }, 'witchflame': { harm: 2, all: true }, 'last-kiss': { harm: 6 },
-  'salt-circle': { ward: 1 }, 'tide-reading': { draw: 1 }, 'harpoon-cast': { harm: 4 },
+  'forbidden-page': { draw: 2 }, 'witchflame': { harm: 4, all: true }, 'last-kiss': { harm: 10 },
+  'salt-circle': { ward: 1 }, 'tide-reading': { draw: 1 }, 'harpoon-cast': { harm: 6 },
   'candle-vigil': { heal: 2 },
 };
 const defOf = (card) => DECK.find((d) => d.id === card.id) ?? {
@@ -365,9 +350,25 @@ const floats = new FloatText({ pool: 12 });
 floats.setPos(0, 0);
 engine.layers.overlay.add(floats);
 
+import { objective } from './shared/round.js';
+const guide = objective(engine, 450, resetRun);
+place(guide, function () { this.setPos(Math.round((engine.width - this.w) / 2), 14); });
+engine.layers.overlay.add(guide);
 function refreshAffordance() {
+  const ready = state.phase === 'fight' && !state.busy;
+  endBtn.setDisabled(!ready && state.phase !== 'map');
+  endBtn.setText(state.phase === 'map' ? 'Retire' : 'End Turn');
+  runMap.disabled = state.phase !== 'map';
+  fan.disabled = !ready;
+  const threat = living().reduce((v,e) => v + (e.intent.kind === 'attack' ? e.intent.value : 0), 0);
+  if (state.phase === 'fight') guide.set(
+    state.busy ? 'Resolving enemy actions…' : 'Turn ' + state.turn + '   ·   ' + Math.max(0, threat - state.ward) + ' damage after ward',
+    'Drag attacks onto a portrait. Drop other cards above your hand. End Turn restores energy and draws five.');
+  if (state.phase === 'reward') guide.set('Room cleared', 'Choose a card to keep. Your health carries between rooms.');
+  if (state.phase === 'map') guide.set('Choose an open door or retire with your cards',
+    runMap.position === 'gate' ? 'The shield restores 10 life. The other path grants 5 ward.' : 'The final chamber awaits. Defeat its guardians to finish the descent.');
   chip.setValue(state.energy);
-  for (const c of fan.cards) c.setPlayable(c.cost <= state.energy);
+  for (const c of fan.cards) c.setPlayable(ready && c.cost <= state.energy);
 }
 function refreshVitals() {
   pBar.setValue(Math.max(0, (state.hp / state.hpMax) * 100));
@@ -396,7 +397,7 @@ function floatAt(node, text, opts) {
 }
 
 // ---- the beat queue: End Turn resolves in ordered beats (sync under instruments) ----
-const beats = [];
+const beats = []; // One pending enemy turn at a time.
 let beatT = 0;
 engine.ticker.add((dt) => {
   if (!beats.length) { beatT = 0; return; }
@@ -466,6 +467,7 @@ function rollIntents() {
 // ---- the play rules ----
 const played = [];
 fan.on('play', ({ card, onto }) => {
+  if (state.busy || state.phase !== 'fight' || !fan.cards.includes(card)) return;
   if (card.cost > state.energy) { voice('error'); return; } // cannot pay: the fan bounces it
   const fx = EFFECTS[card.id] ?? {};
   const target = onto ? living().find((e) => e.plate === onto) : null;
@@ -523,7 +525,9 @@ function drawCards(n) {
   refreshAffordance();
 }
 function endTurn() {
-  if (state.phase !== 'fight') return;
+  if (state.phase !== 'fight' || state.busy) return;
+  state.busy = true;
+  refreshAffordance();
   const tok = ++state.turnToken;
   const alive = () => state.turnToken === tok && state.phase === 'fight';
   const steps = [
@@ -533,17 +537,18 @@ function endTurn() {
         fan.removeCard(card, { to: pileCenter(discardPile), dispose: true });
       }
     },
-    ...enemies.map((e) => () => { if (alive() || state.turnToken === tok) actEnemy(e); }),
+    ...enemies.map((e) => () => { if (alive()) actEnemy(e); }),
     () => { if (alive()) rollIntents(); },
     () => {
       if (!alive()) return;
       state.energy = state.cap;
+      state.busy = false;
       drawCards(5);
     },
   ];
   queue(steps, 0.35);
 }
-const endBtn = new Button('End Turn', { minWidth: 108, onClick: endTurn });
+const endBtn = new Button('End Turn', { minWidth: 108, onClick: () => state.phase === 'map' ? finishRun(true, true) : endTurn() });
 place(endBtn, function () { this.setPos(engine.width - this.w - 24, engine.height - this.h - 130); });
 engine.layers.overlay.add(endBtn);
 
@@ -573,7 +578,7 @@ function rewardPick(defs = [DECK[3], DECK[4], DECK[5]]) {
   });
   label.setPos(Math.round((total - label.w) / 2), 0);
   row.setSize(total, CH + 34);
-  row.setPos(Math.round((engine.width - total) / 2), Math.round((engine.height - CH) / 2 - 60));
+  place(row, function () { this.setPos(Math.round((engine.width - total) / 2), Math.round((engine.height - CH) / 2 - 36)); });
   engine.layers.overlay.add(row);
   if (JUICE()) stagger(cards, 'rise', { gap: 0.07 });
   rewardRow = row;
@@ -585,7 +590,9 @@ function closeReward() {
   rewardRow = null;
 }
 function victory() {
+  if (!RUN.nodes.some(n => runMap.getState(n.id) === 'available')) return finishRun(true);
   state.phase = 'reward';
+  refreshAffordance();
   mapButton.setChecked(false, { silent: false });
   TitleCard.show({ title: 'The Table Clears', hold: 1.0 });
   rewardPick();
@@ -593,12 +600,7 @@ function victory() {
 function afterClaim() {
   if (state.phase !== 'reward') return;
   state.phase = 'map';
-  const doorsOpen = RUN.nodes.some((n) => runMap.getState(n.id) === 'available');
-  if (!doorsOpen) {
-    TitleCard.show({ title: 'The Run Ends', subtitle: 'The tide returns', hold: 1.4 });
-    resetRun();
-    return;
-  }
+  refreshAffordance();
   mapButton.setChecked(true, { silent: false });
   TitleCard.show({ title: 'Choose the Descent', hold: 1.0 });
 }
@@ -609,7 +611,8 @@ const FLOOR_TITLES = {
 function nextFight(nodeId) {
   mapButton.setChecked(false, { silent: false });
   const node = RUN.nodes.find((n) => n.id === nodeId);
-  const mult = Math.pow(1.35, node?.floor ?? 1);
+  const mult = node?.floor === 2 ? 1.45 : nodeId === 'market' ? 1.35 : 1.15;
+  if (nodeId === 'market') state.hp = Math.min(state.hpMax, state.hp + 10);
   // the deck reassembles whole, then a fresh hand deals from the mound
   const defs = [...fan.cards.map(defOf), ...discardPile.cards, ...drawPile.cards];
   for (const card of [...fan.cards]) fan.removeCard(card, { dispose: true, animate: false });
@@ -617,17 +620,26 @@ function nextFight(nodeId) {
   discardPile.setCards([]);
   seedEnemies(mult);
   state.energy = state.cap;
-  state.ward = 0;
+  state.ward = nodeId === 'fight-a' ? 5 : 0;
   state.phase = 'fight';
   refreshVitals();
   TitleCard.show({ title: `Floor ${node?.floor ?? '?'} — ${FLOOR_TITLES[nodeId] ?? 'The Descent'}`, hold: 1.1 });
   drawCards(5);
 }
-function gutter() {
-  TitleCard.show({ title: 'The Candle Gutters', subtitle: 'The run reseeds', hold: 1.4 });
-  resetRun();
+function finishRun(won, retired = false) {
+  state.phase = won ? 'won' : 'lost';
+  beats.length = 0;
+  state.turnToken++;
+  mapButton.setChecked(false, { silent: false });
+  refreshAffordance();
+  guide.set(retired ? 'You left with your relics' : won ? 'The descent is complete' : 'The candle gutters',
+    state.turn + ' turns   ·   ' + played.length + ' cards played   ·   ' + state.hp + ' life left', true);
 }
+function gutter() { finishRun(false); }
 function resetRun() {
+  state.busy = false;
+  played.length = 0;
+  beats.length = 0;
   mapButton.setChecked(false, { silent: false });
   state.hp = state.hpMax; state.ward = 0; state.energy = state.cap;
   state.phase = 'fight'; state.turn = 0;
@@ -674,23 +686,11 @@ runMap.on('advance', (e) => { if (state.phase === 'map') nextFight(e.id); });
 // ---- boot: the table seats; live boots open with the deal ----
 seedEnemies(1);
 refreshVitals();
-if (!JUICE()) {
-  // instrumented/reduced boots: the hand seats instantly — the census and the
-  // frozen shot see the settled table
-  for (const def of DECK.slice(0, 5)) fan.addCard(new Card(def), { animate: false });
-  refreshAffordance();
-} else {
-  // the opening beats: the title, the deal (five flights from the mound), the telegraphs
-  const HAND = DECK.slice(0, 5);
-  queue([
-    () => TitleCard.show({ title: 'Floor 1 — The Gate', hold: 1.1 }),
-    () => { for (const def of HAND) fan.addCard(new Card(def), { from: pileCenter(drawPile) }); refreshAffordance(); },
-    () => rollIntents(),
-  ], 0.45);
-}
+for (const def of DECK.slice(0, 5)) fan.addCard(new Card(def), { animate: false });
+refreshAffordance();
 window.__deck = {
   state, enemies: () => enemies, damage, endTurn, rollIntents, played, fan, drawPile, discardPile,
-  aims,
+  aims, resetRun, guide, runMap, endBtn, reward: () => rewardRow,
   harmCard: () => fan.cards.find((c) => isTargetedHarm(c) && c.cost <= state.energy) ?? null,
   // a spot on the open board near the first foe but clear of its plate — the
   // a test driver's drag releases here and the aim law must still land the harm
@@ -1157,6 +1157,24 @@ if (!ASSERT) {
     // the last word: __errs was read once at t=400ms (the boot assert) and never
     // again — a tween onDone throwing, a disposed-node write during the descent,
     // any late console.error would otherwise leave the title green.
+    resetRun();
+    // Play through the same hand, energy and route handlers used for drag and drop.
+    for (let turn = 0; turn < 24 && state.phase === 'fight'; turn++) {
+      for (const id of ['salt-circle', 'candle-vigil', 'witchflame', 'last-kiss', 'harpoon-cast', 'drowning-grip', 'pale-ward', 'lantern-oath']) {
+        const card = fan.cards.find(c => c.id === id);
+        if (!card || card.cost > state.energy || state.phase !== 'fight') continue;
+        const target = living().sort((a, b) => a.hp - b.hp)[0];
+        fan.dispatch('play', { card, onto: target.plate });
+      }
+      if (state.phase === 'reward') rewardRow.children.filter(c => c instanceof Card)[1].dispatch('click', {});
+      if (state.phase === 'map') {
+        const next = runMap.position === 'gate' ? 'market' : 'depths';
+        runMap._plates.get(next).dispatch('click', {});
+      } else if (state.phase === 'fight') endTurn();
+    }
+    ok('the route can be cleared with the cards dealt', state.phase === 'won' && guide.retry.visible);
+    guide.retry.dispatch('click', {});
+    ok('a fresh run returns to the gate', state.phase === 'fight' && runMap.position === 'gate' && fan.cards.length === 5 && state.hp === state.hpMax);
     ok('close: no errors reached the console across the whole run', window.__errs.length === 0);
 
     Eldritch.reducedMotion = false;

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Interactive Demo</title>
-<!-- @demo   Browse live controls, open windows and jump from a widget to a playable scene that uses it.
+<!-- @demo   Jump to a control, try a spell or open a character sheet. Follow a widget into the game that uses it.
      @shows  EldWindow, EldPopup, EldDragDrop, EldTooltip, EldEvents, Button, IconButton, TextField, Toggle, Radio, Slider, Select, ProgressBar, EventLog, Table, UnitFrame, Minimap, QuestTracker, CharacterPanel, SettingsPanel, Globe, CastBar, RadialMenu, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, pinned clock) · ?assert=1 — the in-page suite titles its own PASS count · ?scroll=N — pre-scroll the page N px · ?spawn=1 — open the spawn-window showcase · ?shrink=1 — shrink the settings window to force both scrollbars · ?spawnchar=1 — open the character panel window · ?gamepad=1 — show the controller hint overlay -->
 
@@ -13,6 +13,8 @@
 <link rel="stylesheet" href="shared/game.css">
 <link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -33,7 +35,7 @@ import {
   Window, ActionSlot, CpSlot, IconPalette, ActionbarLock,
   EventLog, Table, UnitFrame, Minimap, QuestTracker, CharacterPanel, SettingsPanel, TalentPanes, Globe, CastBar, FloatText,
   UINode, QuadNode, NineSliceNode, ImageNode, TextNode, ScrollArea,
-  ABILITY_ICON_IDS, formatIconName, runAudit, hitTest,
+  EldToast, abilityData, ABILITY_ICON_IDS, formatIconName, runAudit, hitTest,
   COLORS, FONTS, METRICS, column, row, grid, clamp, fitChildren, contentExtent, RadialMenu,
 } from '../src/lovecraft-ui.js';
 
@@ -156,17 +158,28 @@ function label(parent, text, x, y, opts = {}) {
 
 // Pair component examples with the scene that uses them. A preview is
 // optional. If it cannot load, the description and link still work.
+function inView(node, pad = 0) {
+  return node.worldY < engine.height + pad && node.worldY + node.h > -pad;
+}
 const previewLoads = [];
 function seeInGame(section, path, name, detail) {
   const c = card(section, 568, section.bodyY, 532, 150);
-  const art = new Image();
-  art.src = illustrationURL('site/previews/' + path);
   const thumb = new ImageNode({ texture: T.get('minimap.image'), fit: 'contain' });
   thumb.setRect(16, 16, 208, 117);
   c.add(thumb);
-  previewLoads.push(art.decode().then(() => {
-    if (!thumb.disposed) thumb.setSource(art);
-  }, () => {}));
+  function loadPreview() {
+    const art = new Image();
+    art.src = illustrationURL('site/previews/' + path);
+    previewLoads.push(art.decode().then(() => {
+      if (!thumb.disposed) thumb.setSource(art);
+    }, () => {}));
+  }
+  if (INSTRUMENTED) loadPreview();
+  else {
+    const off = engine.bus.on('postlayout', () => {
+      if (inView(section, 320)) { off(); loadPreview(); }
+    });
+  }
   label(c, name, 244, 16, { size: 21, font: displayFace, color: COLORS.bone });
   label(c, detail, 244, 48, { size: 13, color: COLORS.textMuted, multiline: true, maxWidth: 266 });
   const open = new Button('Open demo', {
@@ -193,7 +206,8 @@ function jumpTo(target) {
   if (entry) page.setScroll(entry.y - 24);
 }
 const jumps = [
-  ['Controls', 'Taking Input'], ['Tables', 'Tables That Sort'],
+  ['Windows', 'Windows and dialogs'], ['Action bar', 'Action bar'],
+  ['Events', 'Events and notifications'], ['Controls', 'Taking Input'], ['Tables', 'Tables That Sort'],
   ['HUD', 'Vitals and Effects'], ['Liquid orbs', 'Beyond the DOM'],
 ].map(([name, target]) => new Button(name, { minWidth: 94, onClick: () => jumpTo(target) }));
 const browse = new Button('All showcases', { onClick: () => { if (!NAV_LOCKED) location.href = 'index.html'; } });
@@ -565,7 +579,7 @@ function openForbiddenSciences() {
   const palette = new IconPalette(ABILITY_ICON_IDS, { perRow: 9 });
   palette.setPos(14, c1.bodyY);
   c1.add(palette);
-  label(c1, 'The same rite can fill more than one slot.', 16, 138, { size: 13, color: COLORS.textMuted });
+  const slotHint = label(c1, 'Drag an icon to the right to equip it.', 16, 138, { size: 13, color: COLORS.textMuted });
 
   const c2 = card(s, 560, s.bodyY, 540, 172, 'Equipped rites');
   const slotRow = new UINode({ name: 'actionBar' });
@@ -583,7 +597,12 @@ function openForbiddenSciences() {
   c2.add(slotRow, lock);
   label(c2, 'Lock layout', lock.x + lock.w + 6, c2.bodyY + 48, { size: 13, color: COLORS.textMuted });
   slotRow.on('slotchange', (e) => EldEvents.log(`Slot ${e.slot}: ${e.action} "${e.icon}"`, 'SLOT'));
-  slotRow.on('action-triggered', () => {});
+  slotRow.on('slotchange', e => slotHint.setText(e.action === 'remove' ? 'Slot cleared.' : 'Equipped. Click the slot to cast.'));
+  slotRow.on('action-triggered', e => {
+    const name = abilityData(e.icon).name;
+    slotHint.setText(name + ' cast! Drag another rite to change your bar.');
+    EldToast.show({ title: name, message: 'Rite cast', icon: e.icon, duration: 1.6 });
+  });
   // radial-chain demonstration: the BAR is the provider. A right-click on
   // a FILLED slot offers that slot's verbs through the chain; an EMPTY slot
   // DECLINES (null), so the same gesture falls through to the page's ground
@@ -708,12 +727,20 @@ function openForbiddenSciences() {
   const m2 = new Slider({ value: 50, width: 220 });
   m2.setPos(16, c3.bodyY + 74);
   c3.add(m1, m2);
-  void m1l; void m2l;
+  for (const [slider, title, name] of [[m1, m1l, 'Lantern oil'], [m2, m2l, 'Dread']]) {
+    const read = () => title.setText(name + '   ' + slider.value + '%');
+    slider.on('input', read);
+    slider.on('change', read);
+    read();
+  }
 
   const c4 = card(s, 828, s.bodyY, 272, 98, 'Callings');
   const sel = new Select({ options: ['Cultist', 'Scholar', 'Priest of Dagon', 'Deep Hybrid'], width: 230 });
   sel.setPos(16, c4.bodyY + 4);
   c4.add(sel);
+  for (const widget of [f1, f2, ...tgs, m1, m2, sel]) {
+    widget.on('change', () => EldEvents.log('Form updated. ' + sel.value + ' · Oil ' + m1.value + '% · Dread ' + m2.value + '%', 'INPUT'));
+  }
 }
 
 // ---------- 7. static window ----------
@@ -755,10 +782,10 @@ function openForbiddenSciences() {
   const s = section('Buttons, and Their Four States', 120, 'Compare resting, hovered, pressed and disabled buttons.');
   const c = card(s, 0, s.bodyY, 640, 72);
   const btns = [
-    new Button('Normal'),
-    new Button('Hover Me'),
-    new Button('Click Me', { onClick: () => EldEvents.log('Stone button pressed', 'CLICK') }),
-    new Button('Sealed Away', { disabled: true }),
+    new Button('Send toast', { onClick: () => EldToast.show({ title: 'Message delivered' }) }),
+    new Button('Pin message', { toggle: true, onChange: v => EldToast.show({ title: v ? 'Pinned' : 'Unpinned' }) }),
+    new Button('Open dialog', { onClick: () => EldPopup.show({ title: 'Message', message: 'You opened a dialog.' }) }),
+    new Button('Disabled', { disabled: true }),
   ];
   c.add(...btns);
   c.layoutContent = () => row(btns, { x: 16, y: 18, gap: 14 });
@@ -777,23 +804,19 @@ function openForbiddenSciences() {
   lbl2.setPos(16, c.bodyY + 58); bar2.setPos(16, c.bodyY + 76);
   c.add(lbl1, bar1, lbl2, bar2);
   // ping-pong ±0.5% every 50ms from 75 (mirrors the source demo) — LIVE boots only.
-  // The FROZEN settle below only halts the TICKER; a raw setInterval outlives it and
-  // breaches the bit-stable-frame contract (it held only because rendering stopped).
-  // The instrument protocol parks it under the FULL flag set — it used to park only
-  // for FROZEN/ASSERT and ran 20×/second through every ?audit/?torture/?resize
-  // census. The suite's freeze probe reads the bar to prove the park.
-  let v = 75, dir = 1;
-  const setL = () => lbl1.setSegments([{ text: 'Awakening the Sleeper... ', color: COLORS.textFaint }, { text: Math.round(v) + '%', color: COLORS.accent }]);
+  let v = 75, dir = 1, elapsed = 0;
+  const setL = () => lbl1.setText('Summoning   ' + Math.round(v) + '%');
   setL();
-  if (!INSTRUMENTED) {
-    setInterval(() => {
-      v += 0.5 * dir;
-      if (v >= 100) { v = 100; dir = -1; }
-      if (v <= 0) { v = 0; dir = 1; }
-      bar1.setValue(v, { animate: false });
-      setL();
-    }, 50);
-  }
+  if (!INSTRUMENTED) engine.ticker.add(dt => {
+    if (!inView(s)) return;
+    elapsed += dt;
+    if (elapsed < .05) return;
+    v = Math.min(100, Math.max(0, v + elapsed * dir * 10));
+    elapsed = 0;
+    if (v === 100 || v === 0) dir *= -1;
+    bar1.setValue(v, { animate: false });
+    setL();
+  });
   window.demoBar1 = bar1; // the suite's freeze-means-freeze probe reads it
 }
 
@@ -977,7 +1000,7 @@ let playerFrame, targetFrame;
       }, 2500);
     }
   }
-  engine.ticker.add((dt) => { if (!INSTRUMENTED) skirmishTick(dt); });
+  engine.ticker.add((dt) => { if (!INSTRUMENTED && inView(s)) skirmishTick(dt); });
 }
 
 // ---------- 15. minimap ----------
@@ -1025,39 +1048,48 @@ let playerFrame, targetFrame;
 {
   const s = section('Beyond the DOM', 360, 'Drag the slider to trade Sanity for Vitality. Watch bubbles rise through the liquid as the levels change.');
   const c2 = card(s, 0, s.bodyY, 460, 272, 'Vitality & Sanity');
-  const orbH = new Globe({ kind: 'health', label: 'Vitality', value: 78, max: 100, radius: 44 });
-  const orbS = new Globe({ kind: 'sanity', label: 'Sanity', value: 54, max: 100, radius: 44 });
+  const orbH = new Globe({ kind: 'health', label: 'Vitality', value: 66, max: 100, radius: 44 });
+  const orbS = new Globe({ kind: 'sanity', label: 'Sanity', value: 34, max: 100, radius: 44 });
   if (FROZEN) for (const g of [orbH, orbS]) { g.setFrameHook(null); g.orb.tick(0); }
   orbH.setPos(50, c2.bodyY + 16);
   orbS.setPos(200, c2.bodyY + 16);
   // the full sweep both ways: v=100 drains sanity to empty, v=0 fills it whole
   // (the old 100 - v*0.6 mapping floored sanity at 40 — it could never empty)
   const balance = (v) => { orbH.setValue(v); orbS.setValue(100 - v); };
-  const sl = new Slider({ value: 66, width: 240, onInput: balance });
+  const sl = new Slider({ value: 66, width: 240, onInput: balance, onChange: balance });
   sl.setPos(50, c2.bodyY + 170);
   label(c2, 'Tip the balance', 50, c2.bodyY + 196);
   c2.add(orbH, orbS, sl);
-  orbH.setValue(78); orbS.setValue(54);
+
   window.demoOrbs = { health: orbH, sanity: orbS, balance }; // the suite sweeps the extremes
 
-  const c3 = card(s, 480, s.bodyY, 380, 126, 'The Summoning');
+  const c3 = card(s, 480, s.bodyY, 380, 178, 'The Summoning');
   const cast = new CastBar({ width: 340 });
   cast.setPos(16, c3.bodyY + 30);
   c3.add(cast);
   window.demoCast = cast; // the combat-tick control interrupts a cast mid-syllable
-  // The self-perpetuating summoning parks under EVERY instrument flag: it
-  // used to run unconditionally, so census runs watched a live cast — and a frozen
-  // settle that pumped past 3.5s virtual seconds completed the cast and armed a
-  // wall-clock setTimeout AFTER the bit-stable frame was sealed.
-  cast.on('castinterrupt', () => { if (!INSTRUMENTED) setTimeout(() => { if (!cast.casting) startLoop(); }, 1500); });
-  const startLoop = () => {
-    cast.startCast('Summoning Shoggoth', 'fireball2', 3.5);
-    cast.onComplete = () => {
-      EldEvents.log('The summoning completes. Something answers.', 'COMBAT');
-      setTimeout(startLoop, 1200);
-    };
-  };
-  if (!INSTRUMENTED) startLoop();
+  const summon = new Button('Start cast', { minWidth: 126, onClick: () => {
+    if (cast.casting) cast.interrupt();
+    else {
+      summon.setText('Interrupt');
+      cast.startCast('Shoggoth', 'fireball2', 3.5);
+    }
+  } });
+  summon.setPos(16, c3.bodyY + 76);
+  c3.add(summon);
+  for (const event of ['castinterrupt', 'castcomplete']) cast.on(event, () => {
+    summon.setText('Start cast');
+    EldToast.show({ title: event === 'castcomplete' ? 'Ritual complete' : 'Cast interrupted' });
+  });
+  if (!INSTRUMENTED) {
+    let moving = true;
+    engine.bus.on('postlayout', () => {
+      const on = inView(c2);
+      if (moving === on) return;
+      moving = on;
+      for (const globe of [orbH, orbS]) globe.setFrameHook(on ? (_, t) => globe.orb.tick(t) : null);
+    });
+  }
 }
 
 // ---------- footer ----------

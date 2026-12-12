@@ -4,23 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Arcade</title>
-<!-- @demo   Play Tide Stones on a six-by-six shell board. Legal swaps start cascades, hints spend a charge, and the moves and tide clock determine the final rank.
+<!-- @demo   Swap adjacent stones and chain cascades. Bank 400 points or risk the remaining moves to earn more stars.
      @shows  ScoreTally, LevelSelectGrid, StarRating, BigTimer, attachBadge, FloatText, RadialMenu, Button, TextNode, UINode, QuadNode, NineSliceNode
      @params ?freeze=1 — bit-stable snapshot boot (board parked, tally hidden) · ?pose=win with ?freeze=1 — completed score tally · ?assert=1 — the in-page suite titles its own PASS count -->
-
-<!-- the proof page, rebuilt as a playable loop: click two ADJACENT
-     tide-stones to swap — a swap that makes no run of three BOUNCES back and
-     spends nothing; a match clears, scores 10 × stones × cascade, refills from
-     the seeded bag (columns visibly fall on render offsets), and cascades
-     multiply. The hint computes a PROVEN legal move; the finish paths (button,
-     moves spent, clock timeout) all derive the tally from play — score, moves
-     kept, tide bonus — and the reveal re-appends the tally so it paints OVER
-     the level rail (the reveal-without-raise class died here). Every color and
-     refill draws from one seeded bag: frozen shots and the suite are bit-stable. -->
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="shared/game.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -194,13 +186,15 @@ board.add(wellsQuad);
 wellsQuad.setRect(10, 10, SIZE * CELL, SIZE * CELL);
 board.on('dispose', () => { wellsTex.dispose(); for (const t of STONE_TEX) t.dispose(); });
 
-let bag = seededRng(0x3141); // ONE bag feeds fills and refills — bit-stable boots
+let level = 1;
+const seedFor = id => 0x3141 ^ (id * 0x9e37);
+let bag = seededRng(seedFor(level)); // ONE bag feeds fills and refills — bit-stable boots
 let cells = [];
 const stones = [];
 let picked = null;
 let moves = 12;
 let score = 0;
-const state = { won: false, waves: [], lastHint: null };
+const state = { won: false, ended: false, waves: [], lastHint: null };
 
 // no ready-made run at placement (re-roll), and the finished board must hold a move
 function rollColor(g, r, c) {
@@ -337,7 +331,7 @@ function playFilm(film, delay = 0) {
                       // second swap landing mid-slide would tear the film
   let i = 0;
   const nextWave = () => {
-    if (i >= film.length) { filmRunning = false; paintBoard(); return; }
+    if (i >= film.length) { filmRunning = false; paintBoard(); resolveTurn(); return; }
     const f = film[i++];
     renderGrid(f.before);                      // the board as it stood when the run closed
     for (const [r, c] of f.cleared) {
@@ -431,14 +425,25 @@ function resolveCascades(runs, { delay = 0 } = {}) {
     cascade++;
   }
   playFilm(film, delay);
-  if (moves === 0 && !state.won) winNow(); // the budget's own ending
+  if (!filmRunning) resolveTurn();
+}
+
+function resolveTurn() {
+  if (moves === 0 || clock.value <= 0) { finishRound(); return; }
+  if (!findLegalMove(cells)) {
+    cells = freshGrid();
+    paintBoard();
+    rules.setText('No moves available. Board shuffled for free.');
+  }
+  finishBtn.setDisabled(score < 400);
+  if (!INSTRUMENTED && !rail.visible) clock.start();
 }
 
 // only neighbors trade places, and only a MATCH commits — a miss bounces free
 function trySwap(a, b) {
   if (!a || !b || a === b) return false;
   if (!adjacent(a, b)) return false;
-  if (moves <= 0 || state.won) return false;
+  if (moves <= 0 || state.ended || filmRunning) return false;
   const ar = a._r, ac = a._c, br = b._r, bc = b._c;
   [cells[ar][ac], cells[br][bc]] = [cells[br][bc], cells[ar][ac]];
   const runs = findRuns(cells);
@@ -448,6 +453,7 @@ function trySwap(a, b) {
     return false;
   }
   paintCell(ar, ac); paintCell(br, bc);
+  clock.stop();
   moves = Math.max(0, moves - 1);
   movesText.setText(`Moves: ${moves}`);
   // The pair SLIDES into place before anything clears: each stone now shows what came
@@ -508,10 +514,14 @@ for (let r = 0; r < SIZE; r++) {
 cells = freshGrid();
 paintBoard();
 const shrineTitle = heading('Tide Stones');
-const rules = caption('Swap adjacent stones to match three');
+const rules = caption('Match three · 400 points to win');
 shrineTitle.setPos(28, 18);
 rules.setPos(28, 22 + shrineTitle.h + 8);
-engine.layers.overlay.add(shrineTitle, rules);
+const goal = caption('12 moves   ·   90 seconds from your first match');
+const targetStars = caption('Stars at 400, 600 and 900 points');
+goal.setPos(28, rules.y + 26);
+targetStars.setPos(28, goal.y + 23);
+engine.layers.overlay.add(shrineTitle, rules, goal, targetStars);
 place(board, function () {
   const lane = rail.visible ? engine.width - rail.w - 36 : engine.width;
   this.setPos(Math.round((lane - this.w) / 2), Math.round((engine.height - this.h) / 2) + 12);
@@ -534,12 +544,11 @@ const scoreText = new TextNode('Score: 0', {
 });
 place(scoreText, function () { this.setPos(board.x, board.y - 58); });
 engine.layers.overlay.add(scoreText);
-const clock = new BigTimer({ seconds: 90, size: 22, running: !INSTRUMENTED });
-clock.on('timeout', () => winNow()); // the tide's own ending
+const clock = new BigTimer({ seconds: 90, size: 22, running: false });
+clock.on('timeout', finishRound); // the tide's own ending
 place(clock, function () { this.setPos(board.x + board.w - this.w, board.y - this.h - 12); });
 engine.layers.overlay.add(clock);
-// the star law: finish with >=8 moves left = 3, >=4 = 2, any win = 1
-function starsFor(movesLeft) { return movesLeft >= 8 ? 3 : movesLeft >= 4 ? 2 : 1; }
+function starsFor(points) { return points >= 900 ? 3 : points >= 600 ? 2 : points >= 400 ? 1 : 0; }
 const earned = new StarRating({ value: 0, max: 3 });
 earned.setDisabled(true); // a DISPLAY of the award, not an input
 place(earned, function () { this.setPos(board.x + Math.round((board.w - this.w) / 2), board.y - this.h - 10); });
@@ -552,14 +561,14 @@ let hints = 3;
 const hintBtn = new Button('Hint', { minWidth: 96 });
 const hintBadge = attachBadge(hintBtn, { count: hints });
 const showHint = () => {
-  if (hints <= 0) return;
+  if (hints <= 0 || filmRunning || state.ended) return;
+  const mv = findLegalMove(cells);
+  if (!mv) return;
   hints -= 1;
   hintBadge.setCount(hints);
   if (hints === 0) hintBtn.setDisabled(true); // the satchel runs dry
   // the hint PROVES its move: the solver's first legal swap, both stones pulsed
-  const mv = findLegalMove(cells);
   state.lastHint = mv;
-  if (!mv) return;
   for (const [r, c] of [mv.a, mv.b]) {
     const s = stoneAt(r, c);
     if (!s) continue;
@@ -575,7 +584,8 @@ engine.layers.overlay.add(hintBtn);
 // ---- the ending: a MODAL victory panel — bordered, titled, veiled, dismissable ----
 const tally = new ScoreTally({
   lines: [], width: 300, modal: true, title: 'The Tide Yields',
-  onContinue: () => { /* the board waits beneath, still won until a level pick */ },
+  continueLabel: 'Play again',
+  onContinue: () => resetBoard(level),
 });
 tally.visible = false;
 place(tally, function () {
@@ -584,26 +594,34 @@ place(tally, function () {
 engine.layers.overlay.add(tally);
 // the rank thresholds — derived from play, never hardcoded
 function rankFor(total) { return total >= 1200 ? 'S' : total >= 800 ? 'A' : total >= 450 ? 'B' : 'C'; }
-function winNow() {
-  if (state.won) return;
-  state.won = true;
+function finishRound() {
+  if (state.ended || filmRunning) return;
+  state.ended = true;
+  state.won = score >= 400;
+  tally.titleText.setText(state.won ? 'Tide mastered' : 'Below 400 points');
+  if (state.won) {
+    const record = grid.levels[level - 1];
+    record.stars = Math.max(record.stars, starsFor(score));
+    if (record.state === 'done') grid.setLevelState(level, 'open');
+    grid.setLevelState(level, 'done');
+  }
   clock.stop();
   earned.setDisabled(false);
-  earned.setValue(starsFor(moves), { silent: true });
+  earned.setValue(starsFor(score), { silent: true });
   earned.setDisabled(true);
   // the tally derives from PLAY: score, the moves kept, the seconds held
   const secondsLeft = Math.round(clock.value);
   tally.setLines([
     { label: 'Stones turned', value: score },
-    { label: 'Moves kept', value: moves * 15 },
-    { label: 'Tide bonus', value: secondsLeft * 5 },
+    { label: 'Moves kept', value: state.won ? moves * 15 : 0 },
+    { label: 'Tide bonus', value: state.won ? secondsLeft * 5 : 0 },
   ]);
-  tally.rank = rankFor(tally.total);
+  tally.rank = state.won ? rankFor(tally.total) : 'C';
   // the modal reveal raises the veil AND the panel above everything beneath —
   // the buried-win class and the clickable-board-under-the-victory class both die here
   tally.reveal();
 }
-const finishBtn = new Button('Finish', { minWidth: 96, onClick: winNow });
+const finishBtn = new Button('Bank score', { disabled: true, onClick: () => { if (score >= 400) finishRound(); } });
 place(finishBtn, function () { this.setPos(board.x + board.w - this.w, board.y + board.h + 14); });
 engine.layers.overlay.add(finishBtn);
 
@@ -612,8 +630,7 @@ engine.layers.overlay.add(finishBtn);
 // meta-screens.html — a locked plate at REST here would flag the states walker)
 const LEVELS = Array.from({ length: 8 }, (_, i) => ({
   id: i + 1, label: String(i + 1),
-  state: i < 3 ? 'done' : 'open',
-  stars: i < 3 ? (i % 3) + 1 : 0,
+  state: 'open', stars: 0,
 }));
 const rail = new UINode({ name: 'level-rail' });
 const railBg = new NineSliceNode(engine.textures.frame('panel.dark'));
@@ -628,21 +645,34 @@ const railTitle = new TextNode('Levels', {
 const grid = new LevelSelectGrid({ levels: LEVELS, cols: 4, pageSize: 8 });
 // the glue rides the EVENT (real clicks and drills both dispatch `select`):
 // picking a level resets the board's budget — the flow, not a loader
-grid.on('select', (e) => {
-  reseedBoard(0x3141 ^ ((e?.id ?? 1) * 0x9e37)); // each pool is its own seeded tide
+grid.on('select', e => resetBoard(e.id));
+function resetBoard(id) {
+  if (filmRunning) return;
+  level = Number(id);
+  clock.stop();
+  clock.setValue(90);
+  for (const stone of stones) {
+    engine.ticker.cancelTweensOf(stone);
+    stone.fxOpacity = stone.fxScale = 1;
+    stone.fxOffsetX = stone.fxOffsetY = 0;
+  }
+  reseedBoard(seedFor(level));
   moves = 12;
   score = 0;
-  state.won = false;
-  state.waves = [];
+  hints = 3;
+  hintBadge.setCount(hints);
+  hintBtn.setDisabled(false);
+  finishBtn.setDisabled(true);
+  earned.setValue(0);
+  Object.assign(state, { won: false, ended: false, waves: [], lastHint: null });
   picked = null;
-  movesText.setText(`Moves: ${moves}`);
+  movesText.setText('Moves: 12');
   scoreText.setText('Score: 0');
-  tally.dismiss(); // panel AND veil down — the fresh pool is playable at once
-  clock.setValue(90);
-  if (!INSTRUMENTED) clock.start();
+  rules.setText('Match three · 400 points to win');
+  tally.dismiss();
   levelsButton.setChecked(false, { silent: false });
-  levelLine.setText(`Level ${e?.id ?? '?'} started — 12 moves, 90 seconds.`);
-});
+  levelLine.setText(`Level ${level} started — 12 moves, 90 seconds.`);
+}
 const levelLine = new TextNode('Pick a level — each one deals a different board. Stars show your best.', {
   size: 11, color: COLORS.textMuted, shadow, maxWidth: 432, ellipsis: true,
 });
@@ -657,6 +687,10 @@ engine.layers.overlay.add(rail);
 const levelsButton = panelButton('Levels', rail);
 place(levelsButton, function () { this.setPos(engine.width - this.w - 28, 22); });
 engine.layers.overlay.add(levelsButton);
+levelsButton.on('change', e => {
+  if (e.checked) clock.stop();
+  else if (!INSTRUMENTED && !filmRunning && !state.ended && moves < 12) clock.start();
+});
 Object.assign(window.__arcade, { levelsButton, grid, hintBtn, finishBtn });
 
 // ?pose=win (with ?freeze=1): boots straight into the landed victory panel —
@@ -664,7 +698,8 @@ Object.assign(window.__arcade, { levelsButton, grid, hintBtn, finishBtn });
 if (FROZEN && params.get('pose') === 'win') {
   const previousMotion = Eldritch.reducedMotion;
   Eldritch.reducedMotion = true;
-  winNow();
+  score = 900; moves = 3; clock.setValue(21);
+  finishRound();
   Eldritch.reducedMotion = previousMotion;
 }
 
@@ -736,14 +771,21 @@ if (!ASSERT) {
     tally.on('tallydone', (e) => dones.push(e.total));
     const secondsAtWin = Math.round(clock.value);
     levelsButton.setChecked(true, { silent: false });
-    winNow();
+    finishBtn.dispatch('click', {});
+    ok('cannot bank an unearned win', !state.ended && finishBtn.disabled);
+    while (score < 400 && moves > 0) {
+      const legal = findLegalMove(cells);
+      if (!legal || !trySwap(stoneAt(...legal.a), stoneAt(...legal.b))) break;
+    }
+    finishBtn.dispatch('click', {});
+    ok('a real sequence earns a win', state.won && grid.levels[0].stars === starsFor(score));
     const expectTotal = score + moves * 15 + secondsAtWin * 5;
     ok('finish: the tally derives from play (score + moves kept + tide bonus)',
       tally.revealed === true && dones.length === 1 && dones[0] === expectTotal
       && tally._rows.map((r) => r.value._text).join(',') === `${score},${moves * 15},${secondsAtWin * 5}`);
     ok('finish: the rank seal stamps the threshold law',
       tally.rankText.visible === true && tally.rankText._text === rankFor(expectTotal));
-    ok('stars: the moves-kept law awards the display', earned.value === starsFor(moves));
+    ok('stars: only matched points earn stars', earned.value === starsFor(score));
 
     // ---- the modal law: the veil dims the scene, the panel rides above it,
     //      and Continue hands the board back ----
@@ -793,7 +835,7 @@ if (!ASSERT) {
     clock.start();
     await wait(200);
     ok('finish: the clock timeout ends the run through the same door',
-      state.won === true && clock.running === false);
+      state.ended && !state.won && earned.value === 0 && clock.running === false && hints === 3);
 
     // ---- the NaN laws ----
     const nanT = new ScoreTally({ width: NaN, countDur: NaN, lines: [{ label: 'X', value: NaN }] });

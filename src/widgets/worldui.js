@@ -291,7 +291,15 @@ export class WorldAnchorLayer extends UINode {
     // world puts them — the audit's overlap/containment rules were never its law
     this.auditAllow('overlap', 'containment');
     this._anchors = [];
-    this.setFrameHook(() => { for (const rec of [...this._anchors]) this._place(rec); });
+    // Static cameras only need projection after layout or a model change.
+    this.manual = opts.manual === true;
+    if (!this.manual) this.setFrameHook(() => this.refresh());
+  }
+
+  refresh() {
+    for (const rec of [...this._anchors]) this._place(rec);
+    if (this.manual) this.engine?.requestRender();
+    return this;
   }
 
   // target: { x, y, z } (live-read each frame) or () => ({ x, y, z }) | null.
@@ -355,7 +363,9 @@ export class WorldAnchorLayer extends UINode {
       const M = rec.edgeMargin;
       const cx = clamp(x, M, Math.max(M, W - node.w - M));
       const cy = clamp(y, M, Math.max(M, H - node.h - M));
-      node.visible = true;
+      // The indicator handles its own visibility in onEdge. Forcing it on
+      // first dirties layout twice every frame while the target is in view.
+      if (!(node instanceof OffscreenIndicator)) node.visible = true;
       node.setPos(Math.round(cx), Math.round(cy));
       const offX = x - cx, offY = y - cy;
       let edge = null;
@@ -374,7 +384,8 @@ export class WorldAnchorLayer extends UINode {
   }
 
   onLayout() {
-    if (this.engine) { this.w = this.engine.width; this.h = this.engine.height; } // the veil glue idiom
+    if (this.engine) { this.w = this.engine.width; this.h = this.engine.height; }
+    if (this.manual) this.refresh();
   }
 
   disposeSelf() {

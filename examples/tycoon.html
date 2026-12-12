@@ -4,23 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Tycoon</title>
-<!-- @demo   Run the Counting House from its treasury, signed income and ward charts, 5,000-row finance ledger and prioritized advisor notices. A notice opens its ward inspector.
+<!-- @demo   Reach 16,000 coins in three months. Fund improvements or take an immediate grant, then check the forecast against the ledger.
      @shows  LineChart, BarChart, TreeTable, NotificationCenter, SpeedControl, ResourceChip, RadialMenu, Window, Button, TextNode, UINode, QuadNode, NineSliceNode
      @params ?freeze=1 — bit-stable snapshot boot (static ledger, parked clocks) · ?assert=1 — the in-page suite titles its own PASS count -->
-
-<!-- the proof page. The profit line crosses zero and lives (the scale owns
-     negatives; a single point owns a band); the department bars hang their losses
-     below the zero line; the legend chips toggle series loud. The finance ledger
-     holds five thousand rows behind a VirtualList — expand a ward, sort by
-     upkeep, and the expand state survives the sort (the test suite pins it). The
-     advisor center orders its counsel by priority, wears unread dots, and a
-     click jumps to the ward inspector (the entity-inspector recipe). Date strip
-     + SpeedControl ship as the header recipe. Sparkline, the heatmap legend,
-     and the crosshair fell per the cut line (tooltip-only ships). -->
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="shared/game.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -124,7 +116,7 @@ const profitName = caption('Income & expenses');
 const wardName = caption('Ward balance');
 engine.layers.background.add(profitName, wardName);
 const profit = new LineChart({
-  xTicks: (i) => String(i + 1),
+  xTicks: i => i ? 'Month ' + i : 'Opening',
   width: 420, height: 200,
   series: [
     { name: 'Income', color: COLORS.positive, points: [420, 510, 480, 620, 700, 660, 810, 900] },
@@ -152,7 +144,7 @@ mountLedgerPanel(departments, panel => {
 });
 
 // ---- the finance ledger: five thousand rows behind the virtual window ----
-const WARD_NAMES = ['Docks', 'Chapel', 'Market', 'Lamps', 'Warrens', 'Breakwater', 'Saltworks', 'Foundry'];
+const WARD_NAMES = ['Docks', 'Chapel', 'Market', 'Lamps', 'Warrens'];
 const ledgerRows = [];
 let rowCount = 0;
 for (let w = 0; w < 40; w++) {
@@ -161,13 +153,14 @@ for (let w = 0; w < 40; w++) {
     kids.push({
       id: `w${w}-p${k}`,
       cells: (() => {
-        const y = Math.round(rng() * 200 - 60), u = Math.round(rng() * 90);
+        const u = 12 + Math.round(rng() * 90);
+        const y = u + (k % 31) - 15 - (k % 8 === 0 ? 1 : 0);
         return {
           name: `Parcel ${w + 1}.${k + 1}`,
-          yield: y,
+          base: y, yield: y,
           upkeep: u,
           net: y - u,
-          tithe: TITHE_STATES[Math.floor(rng() * TITHE_STATES.length)],
+          status: TITHE_STATES[Math.floor(rng() * TITHE_STATES.length)],
         };
       })(),
     });
@@ -175,16 +168,7 @@ for (let w = 0; w < 40; w++) {
   }
   ledgerRows.push({
     id: `w${w}`,
-    cells: (() => {
-      const y = Math.round(rng() * 400 - 100), u = Math.round(rng() * 220);
-      return {
-        name: `${WARD_NAMES[w % WARD_NAMES.length]} ${Math.floor(w / WARD_NAMES.length) + 1}`,
-        yield: y,
-        upkeep: u,
-        net: y - u,
-        tithe: TITHE_STATES[Math.floor(rng() * TITHE_STATES.length)],
-      };
-    })(),
+    cells: { name: WARD_NAMES[w % 5] + ' ' + (1 + Math.floor(w / 5)), tithe: 'pending' },
     children: kids,
   });
   rowCount++;
@@ -208,8 +192,8 @@ const ledger = new TreeTable({
 ledger.expanded.add('w0'); // the first ward opens for the shot
 ledger.setRows(ledgerRows);
 mountLedgerPanel(ledger, (panel, frame) => {
-  panel.setPos(deskLeft(), 392);
-  const lane = Math.max(420, deskRight() - deskLeft() - advisors.w - 24);
+  panel.setPos(deskLeft(), 392); // Allow room beside the ledger for decisions.
+  const lane = Math.max(420, deskRight() - deskLeft() - Math.max(advisors.w, 332) - 24);
   ledger.setSize(lane - frame.l - frame.r, Math.max(210, engine.height - panel.y - 30 - frame.t - frame.b));
 });
 const ledgerLabel = new TextNode(`Finance ledger  ·  ${rowCount.toLocaleString('en-US')} holdings`, {
@@ -224,14 +208,17 @@ function inspectWard(name) {
   if (inspector && !inspector.disposed) inspector.dispose();
   // 132 tall, not 150: three counsel lines bottom near ~70 and the chrome eats
   // ~60 — the rest was dead stone (band sweep)
+  const row = ledgerRows.find(r => r.cells.name === name);
+  const data = row?.cells ?? groups[WARD_NAMES.indexOf(name)];
+  if (!data) return;
   inspector = new Window({
     title: `Ward: ${name}`, width: 250, height: 132,
     onClose: () => { inspector?.dispose(); inspector = null; },
     content: (c) => {
       const lines = [
-        `Steward: the ${name} Committee`,
-        'Mood: uneasy but taxed',
-        'Counsel: raise the lamps, lower the levy',
+        'Income   ' + data.yield.toLocaleString('en-US'),
+        'Upkeep   ' + data.upkeep.toLocaleString('en-US'),
+        'Net per month   ' + data.net.toLocaleString('en-US'),
       ];
       lines.forEach((s, i) => {
         const t = new TextNode(s, { size: 12, color: COLORS.text, shadow, maxWidth: 220, ellipsis: true });
@@ -263,10 +250,10 @@ place(advisors, function () {
 });
 engine.layers.background.add(advisors);
 makeResizable(advisors, { corner: 'bl', minW: 240, minH: 160 });
-advisors.push({ id: 'chapel', title: 'Chapel ward runs at a loss', priority: 2 });
-advisors.push({ id: 'docks', title: 'Docks tithe collected', priority: 0 });
-advisors.push({ id: 'warrens', title: 'Warrens flooding again', priority: 3 });
-advisors.push({ id: 'lamps', title: 'Lamps ward requests oil', priority: 1 });
+advisors.push({ id: 'chapel', title: 'Chapel   ·   View accounts', priority: 2 });
+advisors.push({ id: 'docks', title: 'Docks   ·   View accounts', priority: 0 });
+advisors.push({ id: 'warrens', title: 'Warrens   ·   View accounts', priority: 3 });
+advisors.push({ id: 'lamps', title: 'Lamps   ·   View accounts', priority: 1 });
 advisors.markRead('docks'); // one read line for the shot
 // the page's named handles: names, never coordinates
 window.__tycoon = { advisors, inspector: () => inspector,
@@ -280,8 +267,8 @@ const ground = new RadialMenu({
  items: [
  { id: 'wards', label: 'Wards', children: [
  { id: 'Docks', label: 'Docks' },
- { id: 'Yards', label: 'Yards' },
- { id: 'Gates', label: 'Gates' },
+ { id: 'Market', label: 'Market' },
+ { id: 'Lamps', label: 'Lamps' },
  ] },
  { id: 'counsel', label: 'Counsel', children: [
  { id: 'readall', label: 'Read All' },
@@ -301,24 +288,98 @@ engine.bus.on('pointerdown', (e) => {
 });
 
 // ---- the living ledger (the instrumented boots stay parked at the source) ----
-if (!INSTRUMENTED) {
-  let t = 0, beat = 0, funds = 12480;
-  engine.ticker.add((dt) => {
-    t += dt;
-    if (t < 1.2) return; // one breath, then the ledger lives
-    beat += dt;
-    if (beat > 4) {
-      beat = 0;
-      funds += Math.round(rng() * 120 - 40);
-      treasury.setValue(funds);
-      const last = profit.series[0].points;
-      profit.setData(profit.series.map((s) => ({
-        ...s, points: [...s.points.slice(1), s.points[s.points.length - 1] + Math.round(rng() * 60 - 30)],
-      })), { silent: true });
-      void last;
-    }
-  });
+import { clock, objective } from './shared/round.js';
+const goal = objective(engine, 332, restart);
+const invest = new Button('Fund', { minWidth: 98, onClick: () => choose(true) });
+const defer = new Button('Defer', { minWidth: 98, onClick: () => choose(false) });
+engine.layers.background.add(goal, invest, defer);
+place(goal, function () { this.setPos(deskRight() - this.w, 380); });
+place(invest, function () { this.setPos(goal.x, goal.y + goal.h + 12); });
+place(defer, function () { this.setPos(goal.x + invest.w + 8, invest.y); });
+const proposal = new TextNode('', { size: 14, color: COLORS.bone, shadow, maxWidth: 280, multiline: true });
+engine.layers.background.add(proposal);
+place(proposal, function () { this.setPos(goal.x, goal.y + 148); });
+const budget = {};
+const wards = [0, 1, 4];
+let groups;
+function summarize(rows) {
+  const income = rows.reduce((s, r) => s + r.yield, 0);
+  const upkeep = rows.reduce((s, r) => s + r.upkeep, 0);
+  return { yield: income, upkeep, net: income - upkeep };
 }
+function balance() {
+  for (const [i, ward] of ledgerRows.entries()) {
+    const boost = budget.bonuses[i % 5];
+    for (const { cells: c } of ward.children) {
+      c.tithe = boost ? 'funded' : c.status;
+      c.yield = c.base + boost;
+      c.net = c.yield - c.upkeep;
+    }
+    Object.assign(ward.cells, summarize(ward.children.map(r => r.cells)), { tithe: boost ? 'funded' : 'pending' });
+  }
+  groups = Array.from({ length: 5 }, (_, i) => summarize(ledgerRows.filter((_, n) => n % 5 === i).map(w => w.cells)));
+  departments.setData(departments.series.map((s, i) => ({ ...s, points: groups.map(g => i ? -g.upkeep : g.yield) })));
+  ledger.setRows(ledgerRows);
+  const total = summarize(groups);
+  // A forecast starts from the opening balance. Keep it as the first
+  // point so the first decision has a visible before and after.
+  if (!budget.history.length) budget.history.push([total.yield, -total.upkeep, total.net]);
+  budget.net = total.net;
+  const column = [total.yield, -total.upkeep, total.net]; // The same balance shown in the ledger.
+  profit.setData(profit.series.map((s, i) => ({
+    ...s, points: [...budget.history.map(c => c[i]), column[i]],
+  })));
+  budget.column = column;
+}
+function present() {
+  const done = budget.month === 3;
+  const amount = budget.funds;
+  treasury.setValue(amount);
+  dateText.setText(done ? 'Year closed' : 'Month ' + (budget.month + 1) + ' of 3   ·   ' + Math.ceil(budget.left) + ' s');
+  invest.visible = defer.visible = !done && !budget.chosen;
+  proposal.visible = !done;
+  if (done) return goal.set(amount >= 16000 ? 'The port is solvent' : 'The levy fell short', amount + ' of 16,000 coins', true);
+  const ward = WARD_NAMES[wards[budget.month]];
+  goal.set(ward + '   ·   Target 16,000 coins', budget.chosen ?
+    'Monthly net ' + budget.net + '. Change the speed above or inspect the ledger.' :
+    'Fund for 2,000 now to earn 1,984 each month, or defer for 700 once.');
+  proposal.setText('Projected treasury at month end    ' + (amount + budget.net) +
+    (budget.chosen ? '\nDecision recorded.' : budget.started ? '\nNo decision by month end earns nothing.' : '\nChoose a policy to start the clock.'));
+}
+function choose(fund) {
+  if (budget.chosen || budget.month >= 3) return;
+  budget.started = budget.chosen = true;
+  budget.funds += fund ? -2000 : 700;
+  if (fund) budget.bonuses[wards[budget.month]] = 2;
+  inspector?.dispose(); inspector = null;
+  balance();
+  present();
+}
+function advance(dt) {
+  if (!budget.started || budget.month >= 3 || !speed.value) return;
+  const before = Math.ceil(budget.left);
+  budget.left -= dt * speed.value;
+  if (budget.left <= 0) {
+    budget.funds += budget.net;
+    budget.month++;
+    budget.left += 20;
+    budget.chosen = false;
+    budget.history.push(budget.column);
+    if (budget.month < 3) balance();
+    present();
+  } else if (before !== Math.ceil(budget.left)) present();
+}
+function restart() {
+  Object.assign(budget, { month: 0, left: 20, funds: 12480, history: [], bonuses: Array(5).fill(0), started: false, chosen: false });
+  speed.setValue(1);
+  inspector?.dispose(); inspector = null;
+  balance();
+  present();
+}
+ledger.on('rowactivate', e => { if (e.row.id.indexOf('-') < 0) inspectWard(e.row.cells.name); });
+restart();
+clock(engine, advance);
+Object.assign(window.__tycoon, { budget, choose, advance, speed, restart });
 
 // ---- READY / ASSERT ----
 if (!ASSERT) {
@@ -529,6 +590,19 @@ if (!ASSERT) {
       await wait(80);
     }
 
+    choose(true);
+    speed.setValue(0);
+    advance(21);
+    ok('pause holds the budget', budget.left === 20 && budget.month === 0);
+    speed.setValue(2);
+    advance(10);
+    choose(true);
+    advance(10);
+    choose(false);
+    advance(10);
+    ok('two investments and a grant meet the quota', budget.month === 3 && budget.funds === 17180);
+    restart();
+    ok('replay restores initial balance', budget.net === -640 && budget.funds === 12480);
     ok('no errors reached the console during the run', window.__errs.length === 0);
 
     Eldritch.reducedMotion = false;

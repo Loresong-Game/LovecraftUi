@@ -3,25 +3,17 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LovecraftUI — Meta Screens</title>
-<!-- @demo   Thresholds: the full first-and-last-five-minutes flow — title menu, saves, difficulty, pause, level select, credits — at the top of a drowned harbour stair.
+<title>LovecraftUI — The Crossing · Menus and saves</title>
+<!-- @demo   Choose a difficulty and save a voyage in one of three slots. Pause, resume and unlock practice routes.
      @shows  MenuScreen, MenuList, TitleCard, SaveSlotList, LevelSelectGrid, CreditsScroller, RadialMenu, EldWindow, EldPopup, EldToast, Button, TextNode, UINode, QuadNode, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, no boot card) · ?assert=1 — the in-page suite titles its own PASS count -->
-
-<!-- the proof page (the design requirement's proof at size): one state machine walks
-     the whole meta-flow, keyboard and gamepad operable end to end. Title menu (with
-     a Difficulty SUBMENU riding the Escape stack) → the save picker (delete
-     confirms; the empty vessel begins anew) → a TitleCard announces the descent →
-     "in game" (Escape pauses into a fresh MenuScreen; Quit confirms) → level select
-     (locked plates refuse politely, done plates wear stars, pages turn) → credits
-     (Escape or the button skips). SEQUENCED THE BOOT: the card resolves BEFORE
-     the menu mounts (they used to mount together and overlap during the fade — the
-     census's catalogued 1024 echo); FROZEN/ASSERT skip the card entirely. -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="shared/game.css">
 <link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -51,7 +43,7 @@ const INSTRUMENTED = FROZEN || ASSERT
 const engine = await initShowcase(FROZEN || ASSERT
   ? { background: false, vignette: false, timerDriven: true, contextMenu: false }
   : { contextMenu: false },
-  'foreshore', 0.04, ['book']);
+  'foreshore', 0.04, ['book','leafs']);
 window.engine = engine;
 
 const shadow = { color: 'rgba(0,0,0,0.85)', dx: 1, dy: 1, blur: 2 };
@@ -84,11 +76,50 @@ if (!INSTRUMENTED) loadPlate('foreshore').then(print => {
   });
 });
 
-let difficulty = 'Fair';
+import { crossing, freshVoyage, validVoyage } from './shared/crossing.js';
+let difficulty = 'Fair', activeSlot = -1;
+const storageKey = 'lovecraft-ui.crossing.v1';
+const slots = [null, null, null], records = Array(12).fill(0);
+let lastSlot = -1, sessionOnly = INSTRUMENTED;
+if (!sessionOnly) {
+  try {
+    const snap = JSON.parse(localStorage.getItem(storageKey) || '{}');
+    slots.forEach((_, i) => { if (validVoyage(snap?.slots?.[i])) slots[i] = snap.slots[i]; });
+    records.forEach((_, i) => {
+      const stars = snap?.records?.[i];
+      if (Number.isInteger(stars) && stars >= 0 && stars <= 3) records[i] = stars;
+    });
+    lastSlot = Number.isInteger(snap?.lastSlot) && slots[snap.lastSlot] ? snap.lastSlot : slots.findIndex(Boolean);
+  } catch { sessionOnly = true; }
+}
+function persist() {
+  if (sessionOnly) return;
+  try { localStorage.setItem(storageKey, JSON.stringify({ slots, records, lastSlot })); }
+  catch {
+    sessionOnly = true;
+    EldToast.show({ title: 'Storage unavailable', message: 'Saves last for this visit.' });
+  }
+}
+function checkpoint(state) {
+  if (state.stars) records[state.level - 1] = Math.max(records[state.level - 1], state.stars);
+  if (activeSlot >= 0) {
+    slots[activeSlot] = { ...state, running: false };
+    lastSlot = activeSlot;
+  }
+  persist();
+}
+function slotRows() {
+  return slots.map((s, i) => s && ({
+    name: 'Voyage ' + (i + 1) + '   ·   ' + s.difficulty,
+    timestamp: 'Route ' + s.level + '   ·   ' + s.distance + ' m',
+    playtime: s.elapsed + ' s   ·   ' + s.hull + '/6 hull',
+  }));
+}
 let current = null;   // the live screen node (MenuScreen or EldWindow)
 let offPause = null;  // the in-game Escape hook
 
 const clear = () => {
+  if (current?.voyage) checkpoint(current.voyage.state);
   if (offPause) { offPause(); offPause = null; }
   if (current && !current.disposed) {
     if (current.close) current.close();
@@ -131,22 +162,21 @@ function watch(node) {
 }
 
 // ---- the states ----
-const LEVELS = Array.from({ length: 12 }, (_, i) => ({
-  id: i + 1, label: 'IVXLCDM'[i % 7] + (i + 1),
-  state: i < 4 ? 'done' : i < 8 ? 'open' : 'locked',
-  stars: i < 4 ? (i % 3) + 1 : 0,
+const levels = () => records.map((stars, i) => ({
+  id: i + 1, label: String(i + 1), stars,
+  state: stars ? 'done' : !i || records[i - 1] ? 'open' : 'locked',
 }));
 
 function titleMenu() {
   clear();
   const ms = new MenuScreen({
-    title: 'THRESHOLDS',
+    title: 'THE CROSSING',
     // A title screen has nothing behind it to seal, so its veil is thin enough to let
     // the harbour through. The pause menu below keeps the 0.88 default, because THAT
     // one is sealing a game in progress - which is the whole point of a pause menu.
     scrimOpacity: 0.34,
     items: [
-      { label: 'New Game', onSelect: () => savePicker() },
+      { label: 'Voyages', onSelect: () => savePicker() },
       { label: 'Difficulty', onSelect: () => ms.push({
         title: 'Difficulty',
         items: ['Merciful', 'Fair', 'Merciless'].map((d) => ({
@@ -160,7 +190,7 @@ function titleMenu() {
       }) },
       { label: 'Level Select', onSelect: () => levelSelect() },
       { label: 'Credits', onSelect: () => credits() },
-      { label: 'Continue', disabled: true, reason: 'No vessel remembered — begin anew.' },
+      { label: 'Continue', disabled: lastSlot < 0, reason: 'Choose a vessel first.', onSelect: () => descend(lastSlot) },
     ],
   });
   engine.layers.overlay.add(ms);
@@ -172,25 +202,20 @@ function titleMenu() {
 let saveList = null;
 function savePicker() {
   clear();
-  let slots = [
-    { name: 'Ilse of the Quay', timestamp: 'the 3rd bell, yesterday', playtime: '4h 12m' },
-    { name: 'The Unnamed Keeper', timestamp: 'a fortnight past', playtime: '11h 03m' },
-    null,
-  ];
-  // The list and the Back button are built FIRST so the window height DERIVES
-  // from them: the old 460x340 hand-measured Back at y=262 against a
-  // computed 236px list — 300px of content in a 288px box, a 12px scrollbar
-  // over nothing at rest (the inverse face of the dead-band class).
   const list = new SaveSlotList({
-    slots, width: 420,
-    onSelect: () => descend(),
-    onNew: () => descend(),
-    onDelete: (i) => { slots = slots.filter((_, k) => k !== i); list.setSlots(slots); },
+    slots: slotRows(), width: 420,
+    onSelect: i => descend(i), onNew: i => descend(i),
+    onDelete: i => {
+      slots[i] = null;
+      if (lastSlot === i) lastSlot = slots.findIndex(Boolean);
+      list.setSlots(slotRows());
+      persist();
+    },
   });
   const back = new Button('Back', { minWidth: 100 });
   const winH = 36 + 6 + list.h + 12 + back.h + 8 + 16; // header+top | list | gap | Back | breathing | frame
   const win = EldWindow.create({
-    id: 'saves', title: 'Choose a Vessel', width: 460, height: winH, minWidth: 460, minHeight: 300, x: 0, y: 0, transitions: true,
+    id: 'saves', title: sessionOnly && !INSTRUMENTED ? 'Vessels this visit' : 'Choose a Vessel', width: 460, height: winH, minWidth: 460, minHeight: 300, x: 0, y: 0, transitions: true,
     content: (c) => {
       saveList = list;
       list.setPos(10, 6);
@@ -209,29 +234,21 @@ function savePicker() {
   watch(win);
 }
 
-async function descend() {
+async function descend(index = 0) {
   clear();
-  cardUp = true; hatchCheck(); // a card is a presence: the way back yields to it
-  await TitleCard.show({ title: 'THE DESCENT BEGINS', subtitle: difficulty + ' waters', hold: 1.1 });
-  cardUp = false;
-  inGame();
+  activeSlot = index;
+  const state = slots[index] ? { ...slots[index] } : freshVoyage(difficulty);
+  checkpoint(state);
+  inGame(state);
 }
-
-function inGame() {
-  clear();
-  // 180 tall, not 200: one placeholder line fits in far less, but 180 is the
-  // library's resize floor (METRICS.windowMinH) — declaring below it invites the
-  // grip-snap jump; the honest minimum for a window this empty IS the floor
+function inGame(state) {
+  const voyage = crossing(engine, state, checkpoint);
   const win = EldWindow.create({
-    id: 'game', title: 'The Depths (pretend)', width: 420, height: 180, x: 0, y: 0,
-    content: (c) => {
-      const t = new TextNode('You are "in game." The abyss is patient.', {
-        size: 13, color: COLORS.text, multiline: true, maxWidth: 380, shadow,
-      });
-      t.setPos(12, 12);
-      c.add(t);
-    },
+    id: 'game', title: 'The Crossing   ·   Esc to pause', width: 680, height: 462, x: 0, y: 0,
+    content: c => { voyage.setPos(14, 8); c.add(voyage); },
   });
+  win.voyage = voyage;
+  win.on('dispose', () => { if (current === win) checkpoint(state); });
   win.setRect(Math.round((engine.width - win.w) / 2), Math.round((engine.height - win.h) / 2), win.w, win.h);
   current = win;
   watch(win);
@@ -239,23 +256,32 @@ function inGame() {
 }
 
 function pauseMenu(gameWin) {
+  gameWin.voyage.paused = true;
+  checkpoint(gameWin.voyage.state);
   if (offPause) { offPause(); offPause = null; }
+  const resume = () => {
+    ms.dispose();
+    gameWin.voyage.paused = false;
+    current = gameWin;
+    offPause = engine.focus.pushEscape(() => pauseMenu(gameWin));
+  };
   const ms = new MenuScreen({
     title: 'A HELD BREATH',
     items: [
-      { label: 'Resume', onSelect: () => { ms.dispose(); current = gameWin; offPause = engine.focus.pushEscape(() => pauseMenu(gameWin)); } },
+      { label: 'Resume', onSelect: resume },
       { label: 'Level Select', onSelect: () => { ms.dispose(); levelSelect(); } },
       { label: 'Quit to Title', onSelect: () => {
         EldPopup.show({
-          title: 'Abandon the Depths',
-          message: 'Quit to the title? The abyss remembers.',
+          title: 'Leave the crossing',
+          message: activeSlot < 0 ? 'Leave this practice voyage?' : 'Save your progress and return to the title?',
           onOkay: () => { ms.dispose(); titleMenu(); },
         });
       } },
     ],
   });
   engine.layers.overlay.add(ms);
-  ms.on('dispose', hatchCheck);
+  const back = engine.focus.pushEscape(resume);
+  ms.on('dispose', () => { back(); hatchCheck(); });
   hatchCheck();
   return ms;
 }
@@ -267,10 +293,11 @@ const onLevelPick = async (e) => {
   }
   clear();
   cardUp = true; hatchCheck();
-  await TitleCard.show({ title: 'STAIR ' + e.id, subtitle: e.state === 'done' ? 'again, deeper' : 'untrodden stone', hold: 1 });
+  activeSlot = -1;
+  await TitleCard.show({ title: 'ROUTE ' + e.id, subtitle: 'Practice   ·   ' + difficulty, hold: .6 });
   cardUp = false;
-  inGame();
-};
+  inGame(freshVoyage(difficulty, e.id));
+}
 
 let levelGrid = null;
 function levelSelect() {
@@ -279,13 +306,13 @@ function levelSelect() {
   // old 340 hand-measured Back at y=246 against the grid's computed height,
   // four pixels from arming a scrollbar (the saves window's exact failure).
   const grid = new LevelSelectGrid({
-    levels: LEVELS, cols: 4, pageSize: 8,
+    levels: levels(), cols: 4, pageSize: 8,
     onSelect: onLevelPick,
   });
   const back = new Button('Back', { minWidth: 100 });
   const winH = 36 + 6 + grid.h + 12 + back.h + 8 + 16;
   const win = EldWindow.create({
-    id: 'levels', title: 'The Descending Stair', width: 380, height: winH, minWidth: 380, minHeight: 300, x: 0, y: 0, transitions: true,
+    id: 'levels', title: 'Practice routes', width: 380, height: winH, minWidth: 380, minHeight: 300, x: 0, y: 0, transitions: true,
     content: (c) => {
       grid.setPos(10, 6);
       c.add(grid);
@@ -367,17 +394,9 @@ function credits() {
   watch(win);
 }
 
-// ---- boot: the card resolves, THEN the menu mounts (they used to mount together
-// and overlap during the fade — the census's catalogued 1024 echo). FROZEN/ASSERT
-// skip the card: a static boot needs no announcement (the rule). ----
-if (FROZEN || ASSERT) {
-  titleMenu();
-} else {
-  cardUp = true;
-  TitleCard.show({ title: 'THRESHOLDS', subtitle: 'the first and last five minutes', hold: 1.2 }).then(() => { cardUp = false; titleMenu(); });
-}
+titleMenu();
 
-window.__meta = { cur: () => current, savePicker, levelSelect, credits, descend, pauseMenu, onLevelPick, hatch };
+window.__meta = { slots, records, cur: () => current, savePicker, levelSelect, credits, descend, pauseMenu, onLevelPick, hatch };
 
 // ---- the ground circle: right-click on the harbour night opens the
 // screens wheel — the same doors the title menu opens, reachable from any
@@ -401,6 +420,7 @@ const GROUND_VERBS = {
 };
 ground.on('select', ({ id, path }) => (GROUND_VERBS[path.join('/')] ?? GROUND_VERBS[id])?.());
 engine.bus.on('pointerdown', (e) => {
+  if (screenUp() && current?.id === 'game') return;
   if (e.button !== 2 || e.target) return;
   ground.toggle(e.x, e.y);
 });
@@ -463,10 +483,13 @@ if (ASSERT) {
     // by FLOOR is design, phantom scroll range never is
     ok('the game window shows no phantom range at the library floor',
       current.contentArea.vBarVisible === false && current.contentArea.maxScroll === 0
-      && current.h === 180);
+      && current.h === 462);
 
     // quit asks first (the popup-gate proof), then the title returns
+    current.voyage.sail.dispatch('click', {});
+    current.voyage.step(5);
     const pm = pauseMenu(current);
+    ok('pause checkpoints the crossing', slots[0]?.distance === 60 && slots[0].difficulty === difficulty && !slots[0].running);
     await wait(300);
     pm.list._setIndex(2); pm.list._select(); // Quit to Title (private drive: no public verb — the model half only)
     await wait(200);
@@ -477,6 +500,8 @@ if (ASSERT) {
       gated && current instanceof MenuScreen && current.depth === 0);
 
     // locked stairs refuse politely; an open stair descends
+    await descend(0);
+    ok('returning to the slot restores distance', current.voyage.state.distance === 60);
     levelSelect();
     await wait(300);
 
@@ -505,7 +530,7 @@ if (ASSERT) {
     // one real pick through the grid's own plumbing: a canvas pointer pair at an OPEN
     // tile's center walks hitTest → the plate's click → the grid's `levelclick` → the
     // page callback — the path a player takes (dispatch alone would bypass all of it)
-    const openTile = levelGrid.children[4]; // LEVELS[4] is an 'open' stair on page 1
+    const openTile = levelGrid.children[0]; // LEVELS[4] is an 'open' stair on page 1
     let picked = null;
     levelGrid.on('levelclick', (e) => { picked = e; });
     const crect = engine.canvas.getBoundingClientRect();
@@ -518,7 +543,7 @@ if (ASSERT) {
     engine.canvas.dispatchEvent(new PointerEvent('pointerup', pOpts));
     await wait(80);
     ok('a real click at the tile commits the grid\'s own levelclick',
-      picked != null && picked.id === 5 && picked.state === 'open');
+      picked != null && picked.id === 1 && picked.state === 'open');
     await wait(2000); // the pick's title card holds 1s, then the game mounts
     ok('locked stairs refuse and an open stair descends',
       refused && current?.id === 'game');

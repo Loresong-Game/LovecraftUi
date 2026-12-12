@@ -4,21 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — The Reliquary</title>
-<!-- @demo   The Reliquary: bags, vendor, loot, currency, the full item context menu on the stacking drag protocol, and a worn kit of typed slots over a figure.
+<!-- @demo   Equip a charm, heal with a poultice and buy or sell supplies. Watch your health, equipment bonuses and purse change.
      @shows  ItemGrid, EldContextMenu, EldPopup, EldDragDrop, NumberField, EventLog, EldToast, RadialMenu, CharacterSheet
      @params ?freeze=1 — bit-stable snapshot boot · ?assert=1 — the in-page suite titles its own PASS count -->
-
-<!-- The flagship (the page builds its first gated suite): bags, a sealed
-     chest, a vendor, a loot chest, currency, and a full item context menu (Use /
-     Split with a NumberField dialog / Sell / Discard) — all on the frozen
-     stacking engine, through public APIs only. The old floating caption died in
-     : right-click-for-rites is the inventory genre's own convention, and the
-     market window carries its one line of merchant voice inside its titled panel. -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="shared/game.css">
 <link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -30,7 +25,7 @@ console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a
 </script>
 <script type="module">
 import { equipmentPrint } from './shared/illustration.js';
-import { initShowcase, heading } from './shared/game-ui.js';
+import { initShowcase, loadGameIcons, heading } from './shared/game-ui.js';
 import {
   Eldritch, EldWindow, EldPopup, EldContextMenu, EldToast, EldEvents, EldDragDrop, ItemGrid, CharacterSheet,
   Button, NumberField, RadialMenu, UINode, QuadNode, NineSliceNode, TextNode, EventLog, ToggleLabel,
@@ -329,9 +324,27 @@ function wireItemMenu(grid, { vendor = false } = {}) {
   });
 }
 
+let health = 46;
+const loadout = new TextNode('', { color: COLORS.bone, size: 15, shadow: HOUSE_SHADOW });
+engine.layers.background.add(loadout);
+const layoutRoot = root.onLayout;
+root.onLayout = function () {
+  layoutRoot.call(this);
+  loadout.setPos(sheet.x, sheet.y + sheet.h + 12);
+};
+function describeGear() {
+  const worn = sheet.getEquipped();
+  loadout.setText('Health ' + health + '/100   ·   Ward ' + (worn.ward ? 20 : 0) +
+    '   ·   Insight ' + ((worn.tome ? 8 : 0) + (worn.charm ? 4 : 0)) + '   ·   Darts ' + (worn.quiver?.count ?? 0));
+}
+sheet.on('equipchange', describeGear);
+describeGear();
 function useItem(grid, index) {
   const item = grid.getItem(index);
-  if (!item) return;
+  if (!item || !USABLE.has(item.item)) return;
+  if (health >= 100) return EldEvents.log('Already at full health.', 'ITEM');
+  health = Math.min(100, health + 30);
+  describeGear();
   if (item.count > 1) grid.setItem(index, item.item, item.count - 1);
   else grid.clearSlot(index);
   EldEvents.log('The moss knits your wounds shut. It itches.', 'ITEM');
@@ -370,6 +383,24 @@ function discard(grid, index) {
   });
 }
 
+// Plan across existing stacks first. Commit only after the full order fits.
+function receive(itemId, n) {
+  if (satchel.locked || !Number.isSafeInteger(n) || n < 1) return false;
+  const cap = itemData(itemId).stackMax ?? 1, updates = [];
+  for (const empty of [false, true]) {
+    for (let i = 0; n && i < satchel.slots.length; i++) {
+      const slot = satchel.getItem(i);
+      if (empty ? slot : slot?.item !== itemId) continue;
+      const had = slot?.count ?? 0;
+      const count = Math.min(n, cap - had);
+      if (count > 0) updates.push([i, had + count]);
+      n -= count;
+    }
+  }
+  if (n) return false;
+  for (const [i, count] of updates) satchel.setItem(i, itemId, count);
+  return true;
+}
 function buy(itemId, n) {
   const price = (PRICES[itemId] ?? 100) * n;
   if (purse.copper < price) {
@@ -378,22 +409,7 @@ function buy(itemId, n) {
   }
   // top up an existing stack first, else take an empty slot
   const d = itemData(itemId);
-  let placed = false;
-  for (let i = 0; i < satchel.slots.length && !placed; i++) {
-    const it = satchel.getItem(i);
-    if (it && it.item === itemId && it.count + n <= (d.stackMax ?? 1)) {
-      satchel.setItem(i, itemId, it.count + n);
-      placed = true;
-    }
-  }
-  if (!placed) {
-    const empty = satchel.firstEmpty();
-    if (!empty) {
-      EldToast.show({ title: 'Bags full', message: 'Even greed needs pockets.', duration: 3 });
-      return;
-    }
-    satchel.setItem(satchel.slots.indexOf(empty), itemId, n);
-  }
+  if (!receive(itemId, n)) return EldToast.show({ title: 'Check your satchel', message: 'Unlock it and make room for the whole order.' });
   purse.copper -= price;
   paintPurse();
   EldToast.show({ title: 'Purchased', message: `${d.name} ×${n} for ${fmtPrice(price)}.`, variant: 'loot', icon: d.icon, duration: 3 });
@@ -437,17 +453,16 @@ function openVendor() {
 
 // ---- the Tide Chest (loot window: take all into the satchel) ----
 let lootWin = null;
+let remainingLoot = [{ item: 'moss_poultice', count: 3 }, { item: 'void_shard', count: 1 }, null, { item: 'bone_darts', count: 12 }];
 function openLoot() {
   if (lootWin) { lootWin.bringToFront(); return; }
   // the loot grid is built FIRST so the height and the Take All seat DERIVE from
   // it — the old 66/168 literals were measured against 44px slots
   const loot = new ItemGrid({ cols: 4, rows: 1 });
-  loot.setItem(0, 'moss_poultice', 3);
-  loot.setItem(1, 'void_shard', 1);
-  loot.setItem(3, 'bone_darts', 12);
+  remainingLoot.forEach((it, i) => { if (it) loot.setItem(i, it.item, it.count, { durability: it.durability }); });
   lootWin = EldWindow.create({
     title: 'The Tide Chest', width: 300, height: 4 + loot.h + 100, x: 520, y: 160,
-    onClose: () => { lootWin = null; },
+    onClose: () => { remainingLoot = loot.slots.map((_, i) => loot.getItem(i)); lootWin = null; },
     content: (c) => {
       loot.setPos(4, 4);
       wireItemMenu(loot);
@@ -456,9 +471,7 @@ function openLoot() {
           for (let i = 0; i < loot.slots.length; i++) {
             const item = loot.getItem(i);
             if (!item) continue;
-            const empty = satchel.firstEmpty();
-            if (!empty) { EldToast.show({ title: 'Bags full', message: 'The tide keeps the rest.', duration: 3 }); break; }
-            satchel.setItem(satchel.slots.indexOf(empty), item.item, item.count);
+            if (!receive(item.item, item.count)) { EldToast.show({ title: 'Check your satchel', message: 'The tide keeps the rest.' }); break; }
             loot.clearSlot(i);
             EldEvents.log(`Taken: ${itemData(item.item).name} ×${item.count}.`, 'LOOT');
           }
@@ -518,7 +531,7 @@ const PACK_ITEMS = [
   { id: 'ico-3650', as: 'book' },      // Forbidden Grimoire over the sea grimoire
   { id: 'ico-0049', as: 'shield' },    // Ember Seal over the elder sigil
 ];
-const packReady = Eldritch.loadIcons({ base: '../assets/icons', fallback: 'none', icons: PACK_ITEMS });
+const packReady = loadGameIcons(PACK_ITEMS, 'none');
 if (FROZEN) await packReady;
 
 // ---- ?assert=1: the in-page suite (the rites through the page's own verbs) ----
@@ -690,6 +703,15 @@ if (ASSERT) {
 
     // the boot-health hooks are part of the contract: a suite that went green while
     // an error rode the title would be measuring the wrong thing
+    const stackLimit = itemData('moss_poultice').stackMax;
+    for (let i = 0; i < satchel.slots.length; i++) satchel.setItem(i, 'moss_poultice', stackLimit);
+    satchel.setItem(0, 'moss_poultice', stackLimit - 1);
+    const beforeOrder = purse.copper;
+    buy('moss_poultice', 2);
+    ok('oversize order leaves the purse and partial stack intact', purse.copper === beforeOrder && satchel.getItem(0).count === stackLimit - 1);
+    satchel.clearSlot(1);
+    buy('moss_poultice', 2);
+    ok('an order spans stacks without overfilling', satchel.getItem(0).count === stackLimit && satchel.getItem(1)?.count === 1);
     ok('the page runs error-free end to end', window.__errs.length === 0);
 
     const pre = document.createElement('pre');

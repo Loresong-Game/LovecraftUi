@@ -4,36 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Strategy HUD</title>
-<!-- @demo   Command the War Table with a world-space survey of the coast, a matching inset map and a build queue. Field orders, research and the war log follow the same troops and resources.
+<!-- @demo   Press E to rally at the bell. Hold off three waves with recruits, research and repairs.
      @shows  SelectionMarquee, CommandCard, BuildQueue, TacticalMap, TalentPanes, ResourceBar, SpeedControl, RadialMenu, EldNotify, EldWindow, EldTooltip, EventLog, VBox, TextNode, UINode, QuadNode, COLORS, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, the tide holds, seeded log) · ?assert=1 — the in-page suite titles its own PASS count · ?torture=1 / ?audit=1 / ?resize=1 — the page parks its own clock for each instrument, so a drifting token can never race the hover/press sample or the census -->
-
-<!-- The rebuild. What this page was: fourteen 10x10 green quads on black, two
-     buttons that poked the library ("Ping the Shallows", "Sound the Alarm"), and a
-     camera that moved the minimap viewport while the field it claimed to show never
-     moved. What it is now: one drowned-coast world painted into a single page-owned
-     canvas (the deckbuilder/shooter backdrop idiom - zero atlas entries), thralls that
-     walk where you send them, a tide that answers on its own clock, and an order book
-     that ticks itself off. Every control is one a player would have:
-
-       drag empty ground   marquee-select        right-click ground   order the selection
-       Q / W / E           the command card      click the map        move the camera
-
-     The two driver buttons are GONE (ruling 2): the map pings when a wave
-     actually lands and the banner raises from the same event, so both effects are now
-     narrated by the game instead of summoned by a button. THE STILLNESS LOOP is the
-     page teaching itself - the "Stillness" command boots sealed with the reason
-     "Requires a Stillness Obelisk on the field", the obelisk is the second entry in
-     the build queue, and finishing it un-seals the command for real.
-
-     Instrument protocol: the INSTRUMENTED gate parks the tide for every census boot
-     (freeze, assert, audit, torture, resize) - a token that drifts between the
-     walker's hover and press samples is a flake, and a wall-clock log line never
-     settles into a bit-stable baseline, so FROZEN seeds fixed stamps. -->
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="shared/game.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -538,6 +517,7 @@ const offOrder = engine.bus.on('pointerdown', (e) => {
   if (e.button !== 2 || e.target) return;
   const sel = pickedAllies();
   if (!sel.length) return;
+  begin();
   orderTo(sel, e.x + camera.x, e.y + camera.y);
   EldNotify.send({ channel: 'log', title: `${sel.length} thrall${sel.length > 1 ? 's' : ''} move out.` });
   tickObjective('order');
@@ -582,7 +562,11 @@ let pending = [{ id: 'ghoul', icon: 'deathkiss', count: 2 }, { id: 'obelisk', ic
 const queue = new BuildQueue({
   slots: 5,
   onCancel: (v, e) => {
-    pending.splice(e.index, 1);
+    if (battle.done) return;
+    const [order] = pending.splice(e.index, 1);
+    purse.essence = Math.min(1000, purse.essence + (order?.cost ?? 0));
+    essenceChip.setValue(purse.essence);
+    if (!e.index) { grind = 0; queue.setProgress(0); }
     queue.setQueue(pending);
     EldNotify.send({ channel: 'log', title: `Unmade the ${e.id}.` });
   },
@@ -601,9 +585,8 @@ function queueComplete(done) {
     EldNotify.send({ channel: 'toast', title: 'The Obelisk stands', message: 'Stillness may be called.' });
     EldNotify.send({ channel: 'log', title: 'The Stillness Obelisk is raised.' });
   } else {
-    const spot = MUSTER[units.length % MUSTER.length];
-    const u = spawnUnit('ally', FERRY.x, FERRY.y);
-    orderTo([u], spot[0], spot[1]);
+    const recruits = Array.from({ length: done.count ?? 1 }, () => spawnUnit('ally', FERRY.x, FERRY.y));
+    orderTo(recruits, BELL.x, BELL.y + 120);
     placeUnits();
     EldNotify.send({ channel: 'toast', title: 'Raised', message: `The ${done.id} comes up the causeway.` });
     tickObjective('raise');
@@ -622,21 +605,20 @@ const card = new CommandCard({
   units: [],
   cols: 4,
   onCommand: (v, e) => {
+    if (battle.done) return;
+    begin();
     if (e.id === 'raise') {
+      if (pending.length >= 5) return EldNotify.send({ channel: 'toast', title: 'Queue full' });
       if (!spend(50)) return;
-      pending.push({ id: 'ghoul', icon: 'deathkiss' });
+      pending.push({ id: 'ghoul', icon: 'deathkiss', cost: 50 });
       queue.setQueue(pending);
       EldNotify.send({ channel: 'log', title: 'A ghoul is called for.' });
       return;
     }
     if (e.id === 'raze') {
-      const sel = pickedAllies();
-      if (!sel.length) { EldNotify.send({ channel: 'log', title: 'Nothing is selected to send.' }); return; }
-      if (!spend(120)) return;
-      const ruin = STRUCTURES.find((s) => s.kind === 'ruin');
-      orderTo(sel, ruin.x + ruin.w / 2, ruin.y + ruin.h + 26);
-      map.ping(ruin.x + ruin.w / 2, ruin.y);
-      EldNotify.send({ channel: 'log', title: 'Command: raze the old hall.' });
+      if (battle.health >= 5 || !spend(120)) return;
+      battle.health = Math.min(5, battle.health + 2);
+      describe();
       return;
     }
     if (e.id === 'rally') {
@@ -645,7 +627,9 @@ const card = new CommandCard({
       EldNotify.send({ channel: 'log', title: 'Command: rally to the bell.' });
       return;
     }
-    purse.dread = Math.min(200, purse.dread + 12);
+    if (purse.dread < 50 || battle.freeze) return;
+    battle.freeze = 7;
+    purse.dread -= 50;
     dreadChip.setValue(purse.dread);
     EldNotify.send({ channel: 'log', title: 'Stillness settles over the coast.' });
   },
@@ -709,7 +693,7 @@ const OBJECTIVES = [
   { id: 'muster', text: 'Take a group: drag across empty ground.' },
   { id: 'order', text: 'Send them: right-click where they should stand.' },
   { id: 'raise', text: 'Raise a ghoul from the tithe (Q).' },
-  { id: 'bell', text: 'Answer the west bell.' },
+  { id: 'bell', text: 'E rallies all. W repairs the bell for 120.' },
 ];
 const objectiveNodes = new Map();
 function tickObjective(id) {
@@ -720,7 +704,7 @@ function tickObjective(id) {
   if (n) { n.setText(`[x] ${o.text}`); n.setColor(COLORS.positive); }
   EldNotify.send({ channel: 'log', title: `Order kept: ${o.text}` });
   if (OBJECTIVES.every((x) => x.done)) {
-    EldNotify.send({ channel: 'toast', title: 'The coast is held', message: 'For tonight.', variant: 'achievement' });
+    EldNotify.send({ channel: 'toast', title: 'Field orders complete', message: 'Hold the bell for three waves.' });
   }
 }
 const ordersWin = EldWindow.create({
@@ -771,7 +755,13 @@ const techWin = EldWindow.create({
         { id: 'graves', icon: 'deathkiss', tier: 3, col: 1, maxRank: 1, requires: 'brine' },
         { id: 'wards', icon: 'shield', tier: 3, col: 2, maxRank: 3, requires: 'salt' },
         { id: 'abyss', icon: 'fireball', tier: 4, col: 1, maxRank: 1, requires: 'graves' },
-      ] } }],
+      ].map(t => ({ ...t, name: t.id[0].toUpperCase() + t.id.slice(1),
+        rankDesc: Array.from({ length: t.maxRank }, (_, i) => [
+          '+' + (i + 1) * 4 + ' essence every four seconds.',
+          '+' + (i + 1) * 20 + '% training speed.',
+          '+' + (i + 1) * 5 + ' interception radius.',
+        ][t.col]),
+      })) } }],
       onSpend: (e) => {
         EldNotify.send({ channel: 'log', title: `Learned: ${e.id}, rank ${e.rank}.` });
         if (tp.pane('sciences').getState(e.id) === 'maxed') {
@@ -791,7 +781,57 @@ const techWin = EldWindow.create({
 // The wave is the event both effects hang off: it pings the map because something
 // arrived there, and raises the banner because the coast is in trouble. Neither is
 // summoned by a button any more.
+import { objective, clock } from './shared/round.js';
 let waveNo = 0;
+const battle = { active: false, health: 5, done: false, freeze: 0 };
+const goal = objective(engine, 408, reset);
+engine.layers.background.add(goal);
+function describe() {
+  const label = 'Wave ' + waveNo + '/3   ·   Bell ' + battle.health + '/5';
+  if (battle.done) {
+    goal.set(battle.health ? 'Dawn over the coast' : 'The bell fell silent', label, true);
+    return;
+  }
+  goal.set(battle.active ? label + (waveNo < 3 ? '    ·    Next in ' + Math.ceil(23 - tideAcc) + ' s' : '') : 'Defend the bell for three waves',
+    battle.active ? 'Q recruits. W repairs. Stillness freezes the tide for 50 dread. Research speeds training and income.' :
+    'Press E to rally everyone at the bell and start. Intercept red markers before they reach the line.');
+}
+function begin() {
+  if (!battle.done && !battle.active) { battle.active = true; describe(); }
+}
+function reset() {
+  for (const u of units.splice(0)) { u.q.dispose(); u.ring.dispose(); }
+  for (const [x, y] of MUSTER) spawnUnit('ally', x, y);
+  Object.assign(battle, { active: false, health: 5, done: false, freeze: 0 });
+  purse.essence = 320;
+  purse.dread = 64;
+  essenceChip.setValue(320);
+  dreadChip.setValue(64);
+  obeliskBuilt = false;
+  pending = [{ id: 'ghoul', icon: 'deathkiss', count: 2 }, { id: 'obelisk', icon: 'book' }];
+  queue.setQueue(pending);
+  queue.setProgress(0);
+  card.setCommandDisabled('still', true);
+  card.disabled = queue.disabled = false;
+  waveNo = tideAcc = incomeAcc = fightAcc = grind = 0;
+  for (const o of OBJECTIVES) {
+    o.done = false;
+    const n = objectiveNodes.get(o.id);
+    n.setText('[ ] ' + o.text);
+    n.setColor(COLORS.textMuted);
+  }
+  talents.pane('sciences').reset();
+  talents.setPoints(15);
+  speed.setValue(1, { silent: false });
+  rate = 1;
+  moveCamera(620, 40);
+  placeUnits();
+  repaintPicks();
+  describe();
+}
+describe();
+Object.assign(window.__strategy, { battle, reset, stepWorld, begin });
+
 function tideRises() {
   waveNo++;
   // the tide TEACHES: every wave that comes ashore banks one insight (loud —
@@ -805,9 +845,9 @@ function tideRises() {
     message: `Shapes come ashore, wave ${waveNo}.`,
   });
   EldNotify.send({ channel: 'log', title: `Wave ${waveNo} makes the shingle.` });
-  for (let i = 0; i < 2 + (waveNo % 2); i++) {
+  for (let i = 0; i < 2 + waveNo; i++) {
     const e = spawnUnit('enemy', at.x + i * 34 - 34, at.y + (i % 2) * 18);
-    e.tx = BELL.x + i * 26 - 26;
+    e.tx = BELL.x + (i - 2) * 14;
     e.ty = BELL.y + 130;
   }
   placeUnits();
@@ -816,16 +856,23 @@ function tideRises() {
 
 // ---------------------------------------------------------------- the clock
 let tideAcc = 0, incomeAcc = 0, fightAcc = 0;
-engine.ticker.add((dtRaw) => {
-  if (INSTRUMENTED) return;
+clock(engine, (dtRaw) => {
   const dt = dtRaw * rate;
   if (dt > 0) stepWorld(dt);
 });
 
 function stepWorld(dt) {
+  if (!battle.active || battle.done) return;
+  battle.freeze = Math.max(0, battle.freeze - dt);
+  const research = talents.pane('sciences');
+  const income = research.getRank('tithe') + research.getRank('ledger') + research.getRank('hymn');
+  const muster = research.getRank('bells') + research.getRank('brine') + research.getRank('graves') + research.getRank('abyss');
+  const protection = research.getRank('lens') + research.getRank('salt') + research.getRank('wards');
+  const old = Math.floor(tideAcc);
   // walk everyone toward their order
   for (const u of units) {
     if (u.dead) continue;
+    if (battle.freeze && u.side === 'enemy') continue;
     const dx = u.tx - u.wx, dy = u.ty - u.wy;
     const d = Math.hypot(dx, dy);
     if (d > 1.5) {
@@ -840,7 +887,7 @@ function stepWorld(dt) {
 
   // the queue grinds
   if (pending.length) {
-    grind += dt * 0.25;
+    grind += dt * (.25 + .05 * muster);
     if (grind >= 1) { grind = 0; queueComplete(pending.shift()); queue.setQueue(pending); }
     queue.setProgress(grind);
   } else { queue.setProgress(0); }
@@ -849,7 +896,7 @@ function stepWorld(dt) {
   incomeAcc += dt;
   if (incomeAcc >= 4) {
     incomeAcc = 0;
-    purse.essence = Math.min(1000, purse.essence + 12);
+    purse.essence = Math.min(1000, purse.essence + 12 + 4 * income);
     purse.dread = Math.min(200, purse.dread + 3);
     essenceChip.setValue(purse.essence);
     dreadChip.setValue(purse.dread);
@@ -857,20 +904,32 @@ function stepWorld(dt) {
 
   // the tide
   tideAcc += dt;
-  if (tideAcc >= 26) { tideAcc = 0; tideRises(); }
+  if (tideAcc >= 23 && waveNo < 3) { tideAcc = 0; tideRises(); }
+  if (old !== Math.floor(tideAcc)) describe();
 
   // the meeting: anything within reach trades, and the loser leaves the field
   fightAcc += dt;
   if (fightAcc >= 0.9) {
     fightAcc = 0;
+    if (battle.freeze) return;
     for (const e of units) {
       if (e.dead || e.side !== 'enemy') continue;
-      const near = livingAllies().find((a) => Math.hypot(a.wx - e.wx, a.wy - e.wy) < 40);
-      if (!near) continue;
+      const near = livingAllies().find((a) => Math.hypot(a.wx - e.wx, a.wy - e.wy) < 40 + 5 * protection);
+      if (!near) {
+        if (Math.hypot(e.wx - e.tx, e.wy - e.ty) < 3) {
+          fell(e);
+          if (!--battle.health) break;
+        }
+        continue;
+      }
       e.hp -= 1; near.hp -= 1;
       if (e.hp <= 0) fell(e);
       if (near.hp <= 0) fell(near);
     }
+    if (!battle.health || (waveNo === 3 && !units.some(u => u.side === 'enemy' && !u.dead))) {
+      battle.done = card.disabled = queue.disabled = true;
+    }
+    describe();
   }
 }
 
@@ -917,6 +976,7 @@ hud.onLayout = function () {
   researchButton.setPos(W - speed.w - researchButton.w - 42, 17);
   logButton.setPos(researchButton.x - logButton.w - 10, 17);
   speed.setPos(W - speed.w - 16, 12);
+  goal.setPos(W - goal.w - 16, 78);
   card.setPos(Math.round((W - card.w) / 2), H - card.h - 26);
   queue.setPos(16, H - queue.h - 26);
   map.setPos(W - map.w - 16, H - map.h - 26);
@@ -1073,6 +1133,15 @@ if (ASSERT) {
     ok('the tide raises the banner and lands enemies on the shingle',
       EldNotify._banner != null && units.some((u) => u.side === 'enemy'));
 
+    reset();
+    engine.bus.emit('keydown', { key: 'e' });
+    for (let i = 0; i < 900; i++) {
+      if (i % 150 === 0) engine.bus.emit('keydown', { key: 'q' });
+      stepWorld(.1);
+    }
+    ok('rally and recruits protect the bell', waveNo === 3 && battle.health > 0 && goal.retry.visible);
+    goal.retry.dispatch('click', {});
+    ok('replay resets the battle', !battle.active && !battle.done && waveNo === 0 && talents.points === 15);
     ok('the whole command ran without a single page error', window.__errs.length === 0);
 
     const pre = document.createElement('pre');

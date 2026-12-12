@@ -4,21 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Big Data</title>
-<!-- @demo   Ten thousand things: a log firehose, a 5k-row table with live sort, and a focusable 10k list — all pooled, on the desk of a harbour tide office.
-     @shows  EldWindow, EventLog, Table, VirtualList, EldToast, RadialMenu, Button, ToggleLabel, TextNode, UINode, QuadNode
+<!-- @demo   Filter and sort 5,000 items, jump between rows and watch the virtual list reuse its visible controls.
+     @shows  EldWindow, EventLog, Table, VirtualList, EldToast, RadialMenu, Button, TextField, ToggleLabel, TextNode, UINode, QuadNode
      @params ?freeze=1 — bit-stable snapshot boot (the tide holds, seeded lines) · ?assert=1 — the in-page suite titles its own PASS count -->
-
-<!-- the flagship. The Deluge appends log lines continuously into a WINDOWED
-     EventLog (unbounded history, one screenful of nodes — the counter tells the
-     truth). The Ledger of Things is a 5,000-row virtual Table whose header clicks
-     sort the FULL model live. The Procession is a 10,000-item VirtualList wearing
-     the row-focus contract: Tab to it once, then arrows (and Home/End) walk every
-     item across the window boundary; Enter toasts the one under the wash. -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="shared/game.css">
 <link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -33,7 +28,7 @@ import { initShowcase, heading } from './shared/game-ui.js';
 import {
   Eldritch, EldWindow, EldToast,
   EventLog, Table, VirtualList,
-  Button, ToggleLabel, RadialMenu,
+  Button, TextField, ToggleLabel, RadialMenu,
   UINode, QuadNode, TextNode,
   runAudit, COLORS, FONTS,
 } from '../src/lovecraft-ui.js';
@@ -93,7 +88,7 @@ EldWindow.create({
     c.add(counter);
 
     let flowing = true;
-    const pause = new ToggleLabel('The tide flows (twenty lines a second)', {
+    const pause = new ToggleLabel('Stream 20 events per second', {
       checked: true,
       onChange: (v) => { flowing = v; },
     });
@@ -108,6 +103,7 @@ EldWindow.create({
     const tick = (dt) => {
       if (!flowing) return;
       acc += dt;
+      if (acc < 0.05) return;
       while (acc >= 0.05) {
         acc -= 0.05;
         n++;
@@ -118,7 +114,7 @@ EldWindow.create({
       }
       counter.setText(`${nf.format(log.entries.length)} lines held - ${log.scroll.poolSize} row nodes on the GPU`);
     };
-    engine.ticker.add((dt) => { if (!INSTRUMENTED) tick(dt); });
+    if (!INSTRUMENTED) engine.addDisposer(engine.ticker.add(dt => { if (!document.hidden) tick(dt); }));
     if (FROZEN) {
       for (let i = 1; i <= 3; i++) log.append('[--:--:--]', 'TIDE', `Reading ${i}: the ${OMENS[i % OMENS.length]} holds`);
       counter.setText('3 lines held - the tide waits');
@@ -143,20 +139,42 @@ EldWindow.create({
     // columns and the pooled viewport both come from the live box, so a wider desk
     // shows a wider ledger and a taller one shows MORE ROWS - not more empty frame
     const nameW = Math.max(150, cw - 20 - 150 - 150);
-    const viewH = Math.max(160, ch - 66);
+    const viewH = Math.max(160, ch - 114);
     const table = new Table({
       virtual: viewH,
       columns: [{ label: 'Name', width: nameW }, { label: 'Worth', width: 150 }, { label: 'Kind', width: 150 }],
       rows,
     });
-    table.setPos(10, 6);
+    const search = new TextField({ width: cw - 248, placeholder: 'Filter by name, value or kind…' });
+    const first = new Button('First', { minWidth: 96, onClick: () => table.vlist.scrollToIndex(0) });
+    const last = new Button('Last', { minWidth: 96, onClick: () => table.vlist.scrollToIndex(table.rowsData.length - 1) });
+    search.setPos(10, 8);
+    first.setPos(cw - 222, 6);
+    last.setPos(cw - 112, 6);
+    c.add(search, first, last);
+    table.setPos(10, 54);
     c.add(table);
     const cap = new TextNode('5,000 rows - one screenful of nodes.', {
       size: 12, color: COLORS.textMuted, shadow,
     });
-    cap.setPos(10, 6 + 36 + viewH + 8);
+    cap.setPos(10, 54 + 36 + viewH + 8);
     c.add(cap);
-    ledger = { table };
+    const keys = rows.map(r => r.join(' ').toLowerCase());
+    function describe() {
+      cap.setText(nf.format(table.rowsData.length) + ' matches   ·   ' + table.vlist.poolSize + ' reusable rows   ·   Click a heading to sort');
+    }
+    const layout = table.onLayout.bind(table);
+    table.onLayout = () => { layout(); describe(); };
+    search.on('input', e => {
+      const key = e.value.trim().toLowerCase();
+      const matches = key ? rows.filter((_, i) => keys[i].includes(key)) : rows;
+      table.setRows(matches);
+      table.vlist.setScroll(0);
+      first.setDisabled(!matches.length);
+      last.setDisabled(!matches.length);
+      describe();
+    });
+    ledger = { table, search, first, last };
   },
 });
 
@@ -338,6 +356,15 @@ if (ASSERT) {
     // an error rode the title would be measuring the wrong thing
     ok('the page runs error-free end to end', window.__errs.length === 0);
 
+    ledger.search.dispatch('input', { value: 'Curio 4999' });
+    ok('filter finds a unique record', ledger.table.rowsData.length === 1);
+    ledger.search.dispatch('input', { value: 'no such item' });
+    ok('empty results disable paging', ledger.first.disabled && ledger.last.disabled);
+    ledger.search.dispatch('input', { value: '' });
+    ledger.last.dispatch('click', {});
+    ok('jump to last filtered row', ledger.table.rowsData.length === 5000 && ledger.table.vlist.content.scrollY > 0);
+    ledger.first.dispatch('click', {});
+    ok('jump to first filtered row', ledger.table.vlist.content.scrollY === 0);
     const pre = document.createElement('pre');
     pre.id = 'results';
     pre.style.cssText = 'position:fixed;left:8px;top:8px;color:#8fe8a8;background:rgba(0,0,0,0.85);padding:8px;font:11px Consolas,monospace;z-index:100;margin:0;';

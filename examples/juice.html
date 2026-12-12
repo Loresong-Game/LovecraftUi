@@ -4,24 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Juice</title>
-<!-- @demo   Choreography and echoes: the transition gallery, a stagger playground, the sound map, and notify routing, set out on a rehearsal stage.
+<!-- @demo   Reveal six rewards in sequence. Adjust the delay, listen to interface sounds and compare notification priorities.
      @shows  animateIn, animateOut, stagger, EldNotify, EldWindow, RadialMenu, Button, Slider, ToggleLabel, EventLog, VBox, HBox, GridBox, UINode, NineSliceNode, QuadNode, TextNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, seeded stream lines) · ?assert=1 — the in-page suite titles its own PASS count -->
-
-<!-- the proof page, rebuilt on the layout engine. Window one cycles a stone
-     plate through the four presets on an honest GridBox column and gates them with
-     Eldritch.reducedMotion; window two staggers a row with a live gap slider; window
-     three maps every uisound kind to a WebAudio oscillator beep (the library ships
-     ZERO audio — the page synthesizes its own) and streams the kinds; window four
-     routes notifications: priorities, a keyed collapse, the banner, log-only, and
-     do-not-disturb. All four windows measure their own content; animated plates
-     live inside fixed stage cells because the presets invalidate layout — a
-     box-managed plate would be re-seated mid-flight. -->
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="shared/game.css">
 <link rel="icon" href="../favicon.ico">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -77,7 +69,7 @@ const makePlate = (label, w = 120, h = 80, { font = FONTS.header, size = 14, sma
 // a box-managed plate would slide correctly — the fixed cell stays for clarity)
 let gallery = null;
 const galleryWin = EldWindow.create({
-  title: 'The Gallery of Motion', x: 30, y: 56,
+  title: 'Panel transitions', x: 30, y: 56,
   content: (c, win) => {
     const stage = new UINode({});
     stage.setSize(140, 88);
@@ -113,13 +105,13 @@ const galleryWin = EldWindow.create({
     const gridRow = new HBox({ justify: 'center' });
     gridRow.add(grid);
 
-    const spawn = new Button('Transient Window', { minWidth: 150 });
+    const spawn = new Button('Open reward', { minWidth: 150 });
     spawn.on('click', () => {
       EldWindow.create({
-        title: 'Fleeting', x: win.x + 120, y: win.y + 80, transitions: true,
+        title: 'Daily bounty', x: win.x + 120, y: win.y + 80, transitions: true,
         content: (fc) => {
           const inner = new VBox({ padding: { t: 14, r: 14, b: 0, l: 14 } }); // roots claim ink
-          inner.add(makePlate('PH’NGLUI', 150, 84));
+          inner.add(makePlate('+50 gold', 150, 84));
           fc.add(inner);
         },
       });
@@ -144,13 +136,13 @@ const galleryWin = EldWindow.create({
 // ---- window two: the stagger playground ----
 let procession = null;
 const processionWin = EldWindow.create({
-  title: 'The Procession', x: 30, y: 392,
+  title: 'Reward reveal', x: 30, y: 392,
   content: (c) => {
     const row = new HBox({ gap: 10 });
     const plates = [0, 1, 2, 3, 4, 5].map((i) => {
       const cell = new UINode({});
       cell.setSize(56, 56);
-      const p = makePlate(String(i + 1), 56, 56, { font: FONTS.mono, size: 16, smallCaps: false, letterSpacing: 0 });
+      const p = makePlate('+' + [5,10,15,20,25,50][i], 56, 56, { font: FONTS.mono, size: 16, smallCaps: false, letterSpacing: 0 });
       cell.add(p);
       row.add(cell);
       return p;
@@ -161,8 +153,14 @@ const processionWin = EldWindow.create({
       plates.forEach((p) => { p.visible = false; });
       await stagger(plates, 'rise', { gap });
     };
-    const replayBtn = new Button('Replay', { minWidth: 120 });
-    replayBtn.on('click', replay);
+    const replayBtn = new Button('Open six', { minWidth: 120 });
+    replayBtn.on('click', async () => {
+      if (replayBtn.disabled) return;
+      replayBtn.setDisabled(true);
+      await replay();
+      replayBtn.setDisabled(false);
+      EldNotify.send({ title: 'Six chests opened', message: '125 gold collected.', icon: 'book', variant: 'loot' });
+    });
 
     const gapLabel = new TextNode('Gap 0.08s', { size: 12, color: COLORS.textMuted, shadow });
     const gapSlider = new Slider({
@@ -188,7 +186,7 @@ const KIND_PITCH = {
 };
 let chorus = null;
 const chorusWin = EldWindow.create({
-  title: 'The Chorus', x: 520, y: 56,
+  title: 'Interface sounds', x: 520, y: 56,
   content: (c) => {
     let ctx = null;
     let audible = false;
@@ -243,7 +241,7 @@ const chorusWin = EldWindow.create({
 // ---- window four: notify routing ----
 let herald = null;
 const heraldWin = EldWindow.create({
-  title: 'The Herald', x: 520, y: 392,
+  title: 'Notifications', x: 520, y: 392,
   content: (c) => {
     let n = 0;
     const senders = [
@@ -251,12 +249,12 @@ const heraldWin = EldWindow.create({
       ['Same key ×n', () => EldNotify.send({ title: 'Whispers', key: 'whispers', message: 'Repeats collapse.', icon: 'deathkiss', duration: 6 })],
       ['Priority 9', () => EldNotify.send({ title: 'THE GATE OPENS', priority: 9, variant: 'achievement', icon: 'blindinglight' })],
       ['Banner', () => EldNotify.send({ channel: 'banner', title: 'The Stars Align', message: 'A center-stage banner, one at a time.' })],
-      ['Log only', () => EldNotify.send({ channel: 'log', title: 'Quiet ink', message: 'written to the trail' })],
+      ['Log only', () => chorus.stream.log('Reward recorded silently.', 'EVENT')],
     ];
     const grid = new GridBox({ cols: 2, gap: 8, align: 'stretch' });
     const send = {};
     senders.forEach(([label, fn]) => {
-      const b = new Button(label, { minWidth: 184 });
+      const b = new Button(({ 'Same key ×n': 'Stack repeats', 'Priority 9': 'Urgent alert' })[label] ?? label, { minWidth: 184 });
       b.on('click', fn);
       grid.add(b);
       send[label] = fn;

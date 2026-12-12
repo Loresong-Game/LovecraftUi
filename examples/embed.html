@@ -4,23 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Embedded</title>
-<!-- @demo   The interface as a good citizen inside a real game site: a framed stage over the host's own canvas, host-owned destroy/boot, and the page keeps its scroll.
+<!-- @demo   Remove and restore the interface over a moving harbor. Try scrolling the event log and the surrounding page.
      @shows  EldWindow, Button, EldTooltip, EventLog, EldEvents, VBox, RadialMenu
      @params ?freeze=1 — bit-stable snapshot boot (static underlay, seeded log) · ?assert=1 — the scripted acceptance suite titles its own PASS count -->
-
-<!--
-  The embeddability acceptance test (/ +; — the design requirement): LovecraftUI living
-  inside a consumer's REAL page — a game site that scrolls, with the site's own animated
-  2D canvas running underneath the interface, and destroy/reboot controls that belong to
-  the HOST (plain DOM buttons — deliberately outside the library).
-
-  Manual acceptance list (drive these by hand; ?assert=1 runs the scripted versions):
-    1. Wheel over the page body — the PAGE scrolls, the UI does not eat it.
-    2. Wheel over the window's scrolling content — the UI consumes it; the page holds still.
-    3. Scroll the page, then click the button — hits stay accurate after the canvas moved.
-    4. Click "Unmake" then "Call it back" — the interface tears down and returns clean
-       while the site's own canvas keeps painting.
--->
 <link rel="stylesheet" href="shared/game.css">
 <style>
   html,body{margin:0;height:auto;overflow:visible;background:#081114;color:#bdd0ca;font:15px "DM Sans",sans-serif}
@@ -46,6 +32,8 @@
   .copy a{color:#92e2cd}
 </style>
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -61,8 +49,8 @@ console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a
   <p class="tagline">Embedded interface</p>
 </header>
 <div id="chrome">
-  <button id="btnDestroy">Unmake</button>
-  <button id="btnBoot">Call it back</button>
+  <button id="btnDestroy">Remove UI</button>
+  <button id="btnBoot">Restore UI</button>
   <span class="who">Remove or restore the interface while the harbor keeps moving.</span>
 </div>
 <div id="stage"><canvas id="under" width="960" height="600"></canvas></div>
@@ -70,8 +58,8 @@ console.error = (...a) => { window.__errs.push(a.join(' ')); __consoleError(...a
   <h2>One viewport, two canvases</h2>
   <p>The page paints the harbor. LovecraftUI draws the ledger on a transparent canvas above it.
   Scroll over the ledger to read earlier entries, then scroll over the water to move the page.</p>
-  <p>Right-click the harbor to open the ledger menu. Use Unmake to destroy the interface
-  and Call it back to start a fresh session in the same frame.</p>
+  <p>Right-click the harbor to open the ledger menu. Use Remove UI to destroy the interface
+  and Restore UI to start a fresh session in the same frame.</p>
   <a href="index.html">Return to the showcases</a>
 </div>
 
@@ -94,14 +82,24 @@ const uctx = under.getContext('2d');
 const harbor = await loadPlate('lantern-harbor');
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let t = 0;
-(function paint() {
-  const g = uctx.createLinearGradient(0, 0, 0, 600);
+const scenery = document.createElement('canvas');
+scenery.width = 960;
+scenery.height = 600;
+const base = scenery.getContext('2d');
+if (harbor) drawPrint(base, harbor, 960, 600, { dim: .08 });
+let last;
+(function paint(now = performance.now()) {
+  if (last != null) t += Math.min(50, now - last) * .0006;
+  last = now;
+  if (harbor) uctx.drawImage(scenery, 0, 0);
+  else {
+  const g = base.createLinearGradient(0, 0, 0, 600);
   g.addColorStop(0, '#050a08');
   g.addColorStop(0.5 + 0.3 * Math.sin(t), '#0b2418');
   g.addColorStop(1, '#04060a');
   uctx.fillStyle = g;
   uctx.fillRect(0, 0, 960, 600);
-  if (harbor) drawPrint(uctx, harbor, 960, 600, { dim: .08 });
+  }
   for (let i = 0; i < 44; i++) {
     const x = (i * 137 + t * 19) % 960;
     const y = (i * 89 + 8 * Math.sin(i + t)) % 600;
@@ -111,7 +109,6 @@ let t = 0;
     uctx.fill();
   }
   if (FROZEN || (still && !ASSERT)) return;
-  t += 0.01;
   // rAF never fires under headless dump-dom (the test suite's clock) — the suite rides
   // a timer so the "water keeps painting" acceptance stays provable there
   if (ASSERT) setTimeout(paint, 16); else requestAnimationFrame(paint);
@@ -180,8 +177,19 @@ function boot() {
   });
 }
 boot();
-document.getElementById('btnDestroy').addEventListener('click', () => { Eldritch.destroy(); win = null; api = null; });
-document.getElementById('btnBoot').addEventListener('click', () => { if (!Eldritch.engine) boot(); });
+const remove = document.getElementById('btnDestroy');
+const restore = document.getElementById('btnBoot');
+restore.disabled = true;
+remove.addEventListener('click', () => {
+  Eldritch.destroy(); win = null; api = null;
+  remove.disabled = true;
+  restore.disabled = false;
+});
+restore.addEventListener('click', () => {
+  if (!Eldritch.engine) boot();
+  remove.disabled = false;
+  restore.disabled = true;
+});
 
 // ---- scripted acceptance (?assert=1): the manual list, driven — plus the
 // destroy/boot round-trip that used to be hand-only ----

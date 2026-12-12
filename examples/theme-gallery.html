@@ -4,17 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — Theme Gallery</title>
-<!-- @demo   Many Skins: the shipped presets (Verdigris, Brass, Aether) at four couch-distance scales, with a live token diff and photo-mode hiding.
+<!-- @demo   Compare three themes at four scales, change colors and texture seeds, then copy the setup code.
      @shows  Eldritch, brass, aether, EldWindow, SegmentedControl, Button, TextField, ToggleLabel, Slider, Select, ProgressBar, KeyGlyph, ActionSlot, RadialMenu, TextNode, UINode, QuadNode, COLORS, FONTS
      @params ?theme=brass|aether (boot straight into a preset) · ?scale=1.25|1.5|2 (boot at a uiScale step) · ?freeze=1 — bit-stable snapshot boot · ?assert=1 — the in-page suite titles its own PASS count -->
-
-<!-- the proof page: the preset switcher tears the engine down and reboots it
-     with the chosen theme + uiScale (the re-theme policy: destroy + init). The
-     widget wall re-cuts per theme, the KeyGlyph row re-bakes, the token readout
-     diffs the preset against stock, and Photo Mode hides everything except the
-     framing grid for a beat. -->
 <link rel="stylesheet" href="shared/game.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -65,13 +61,16 @@ function mergedTheme() {
     seeds: { ...(preset?.seeds ?? {}), offset: (preset?.seeds?.offset ?? 0) + custom.seedOffset },
   };
 }
+import { copyText } from './shared/copy.js';
 function snippet() {
-  const t = mergedTheme();
-  if (!t) return 'Eldritch.init()';
-  const shown = { colors: { ...custom.colors } };
-  if (custom.seedOffset) shown.seeds = { offset: custom.seedOffset };
-  const base = themeName === 'verdigris' ? '' : `...${themeName}, `;
-  return `Eldritch.init({ theme: { ${base}${JSON.stringify(shown).slice(1, -1)} } })`;
+  const base = themeName === 'verdigris' ? '' : '...' + themeName + ', ';
+  const overrides = [];
+  if (Object.keys(custom.colors).length) overrides.push('colors: { ' +
+    (base ? '...' + themeName + '.colors, ' : '') + JSON.stringify(custom.colors).slice(1, -1) + ' }');
+  if (custom.seedOffset) overrides.push('seeds: { ' +
+    (base ? '...' + themeName + '.seeds, ' : '') + 'offset: ' + mergedTheme().seeds.offset + ' }');
+  const theme = overrides.length ? '{ ' + base + overrides.join(', ') + ' }' : base ? themeName : 'null';
+  return 'Eldritch.init({ uiScale: ' + uiScale + (theme === 'null' ? '' : ', theme: ' + theme) + ' })';
 }
 
 function rebuild() {
@@ -183,7 +182,15 @@ function boot() {
         l.setPos(4, y + 8);
         const f = new TextField({ value: custom.colors[token] ?? COLORS[token], width: 190 });
         f.setPos(150, y);
-        f.on('change', (e) => { custom.colors[token] = e.value; });
+        f.on('change', e => {
+          const value = e.value.trim();
+          if (!/^#[a-f0-9]{6}$/i.test(value)) {
+            f.setValue(custom.colors[token] ?? COLORS[token]);
+            return EldToast.show({ title: 'Use a six-digit hex color', message: '#bda274' });
+          }
+          custom.colors[token] = value;
+          snip.setText(snippet());
+        });
         c.add(l, f);
         y += 42;
       }
@@ -191,20 +198,22 @@ function boot() {
       sl.setPos(4, y + 8);
       const seed = new Slider({
         min: 0, max: 12, step: 1, value: custom.seedOffset, width: 190,
-        onChange: (v) => { custom.seedOffset = v; },
+        onChange: (v) => { custom.seedOffset = v; snip.setText(snippet()); },
       });
       seed.setPos(150, y + 4);
       c.add(sl, seed);
       y += 46;
       // a re-theme is destroy + init by design (tokens are read at BAKE time), so the
       // apply is explicit - this button is the operation, not a driver for it
-      const apply = new Button('Apply theme', { onClick: () => setTimeout(rebuild, 0) });
+      const apply = new Button('Apply', { minWidth: 92, onClick: () => setTimeout(rebuild, 0) });
       apply.setPos(4, y);
-      const reset = new Button('Reset edits', {
+      const reset = new Button('Reset', { minWidth: 92,
         onClick: () => { custom = { colors: {}, seedOffset: 0 }; setTimeout(rebuild, 0); },
       });
       reset.setPos(4 + apply.w + 8, y);
-      c.add(apply, reset);
+      const copy = new Button('Copy JS', { minWidth: 100, onClick: () => copyText(snippet(), 'Theme copied') });
+      copy.setPos(reset.x + reset.w + 8, y);
+      c.add(apply, reset, copy);
       y += 50;
       const snip = new TextNode(snippet(), {
         font: FONTS.mono, size: 11, color: COLORS.bone, shadow, multiline: true, maxWidth: 356,

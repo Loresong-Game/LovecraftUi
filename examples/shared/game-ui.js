@@ -10,9 +10,9 @@ const iconIds = {
   fireball2: 'ico-0078',
 };
 let iconLoad;
-export function loadGameIcons(selection) {
+export function loadGameIcons(selection, fallback = 'glyph') {
   const icons = selection.map(icon => typeof icon === 'string' ? { id: iconIds[icon], as: icon } : icon);
-  iconLoad = Eldritch.loadIcons({ base: '../assets/icons', icons, fallback: 'glyph' });
+  iconLoad = Eldritch.loadIcons({ base: '../assets/game/icons', icons, fallback });
   return iconLoad;
 }
 
@@ -33,7 +33,8 @@ const fontReady = Promise.all(['16px "Instrument Serif"', '14px "DM Sans"']
 export async function initGame(options) {
   const ready = await Promise.race([fontReady, new Promise(resolve => setTimeout(() => resolve(false), 500))]);
   const fonts = ready ? { body: '"DM Sans", "Segoe UI", sans-serif' } : {};
-  Eldritch.init({ ...options, theme: { fonts } });
+  // Each game has its own opaque painting and a fully painted procedural fallback.
+  Eldritch.init({ background: false, ...options, theme: { fonts } });
   const engine = Eldritch.engine;
   hideEmptyTaskbar(engine);
   return engine;

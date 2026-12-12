@@ -4,24 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LovecraftUI — MUD HUD</title>
-<!-- @demo   Explore the Speaking Stones through a resizable command feed, linked room prose, a travel chart and named exits. Fit rings and amulets from the satchel and bandage wounds on the body chart.
+<!-- @demo   Take the key and escape the flooded cells. Use the map, click commands or type your own in the chat box.
      @shows  BodyDoll, EquipmentRack, ChatBox, ItemGrid, EldContextMenu, EldNotify, EldDragDrop, ResourceBar, RadialMenu, Button, EldTooltip, UINode, ImageNode
      @params ?freeze=1 — bit-stable snapshot boot (no ambiance, seeded feed, horror gated) · ?assert=1 — the in-page suite titles its own PASS count -->
-
-<!-- proof page (the chat grip and the drop oracle are showcased
- and gated). Click the lit nouns in the room text (a context menu offers verbs;
-     the command line takes ArrowUp/Down history), scroll up while the dark keeps
-     talking — your place HOLDS until you jump back down — drag rings onto the
-     fittings (the sword is refused politely, both doorways — and the oracle
- lights only the valid fittings the moment a drag starts), pull the chat's
-     corner grip to resize the feed, shift-click to unequip, watch the horror stage
-     wounds onto the doll, and `bandage l-arm` to stop the bleeding. The game owns
-     every model; the widgets afford and narrate. The horror clock boots cold under
-     FROZEN/ASSERT (the ambient-ticker rule); the suite stages it by hand. -->
 <link rel="preload" href="../assets/site/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../assets/site/fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="shared/game.css">
 <script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="modulepreload" href="../vendor/three.core.js">
+<link rel="modulepreload" href="../vendor/three.module.js">
 </head>
 <body>
 <script>
@@ -95,14 +86,69 @@ const say = (msg, tag) => {
   if (FROZEN) feed.scrollback.append('[--:--:--]', tag, msg);
   else feed.log(msg, tag);
 };
+import { objective } from './shared/round.js';
+const run = { key: false, seal: false, done: false };
+const goal = objective(engine, 352, restart);
+const act = new Button('Take key', { onClick: () => execute(nextStep()[0]) });
+engine.layers.background.add(goal, act);
+const here = () => ROOMS.find(r => r.here).id;
+const wearing = () => [0, 1].some(i => rack.getItem('amulets', i)?.item === 'amulet_eye');
+function nextStep() {
+  const at = here();
+  if (run.done) return ['', 'The gate opens. You reach the sea wall.'];
+  if (!run.key && at === 'vestibule') return ['take key', 'Take the rusted key here to unlock the Cells.'];
+  if (body.getPart('l-arm')?.bleed) return ['bandage l-arm', 'Bind your left arm before crossing the water.'];
+  if (!run.seal && run.key && at === 'cells') return ['read seal', 'Trace the silver seal on the wall of the Cells.'];
+  if (run.seal && !wearing()) return ['equip eye', 'Wear the Eye Amulet. Drag it into Amulets or use the command below.'];
+  const dest = at === 'vestibule' && run.key ? run.seal ? 'font' : 'cells' :
+    at === 'font' && run.seal ? 'deep' : 'vestibule';
+  return ['go ' + dest, 'Walk on the map or type the command below. Type help for more options.'];
+}
+function hint() {
+  const [cmd, text] = nextStep();
+  goal.set(run.done ? 'Escaped the Deep' : 'Escape   ·   ' + ROOMS.find(r => r.here).label, text, run.done);
+  act.visible = !run.done;
+  if (cmd) act.setText(cmd);
+}
 function room() {
+  if (here() !== 'vestibule') {
+    say('{b}' + ROOMS.find(r => r.here).label + '{/}  ·  ' + ({
+      stair: 'In the foam are three words. Key. Seal. Eye.',
+      cells: 'A silver seal gleams behind the bars.',
+      font: 'Through the Eye, the submerged arch becomes a door.',
+      deep: 'You step through the arch into morning.'
+    })[here()], 'ROOM');
+    return;
+  }
   say('{b}The Drowned Vestibule{/}', 'ROOM');
   say('A {link:rat}grey rat{/} gnaws at the foot of a {link:door}heavy door{/}.', 'ROOM');
-  say('A {link:lantern}pale lantern{/} gutters over a {link:key}rusted key{/}.', 'ROOM');
+  if (!run.key) say('A {link:lantern}pale lantern{/} gutters over a {link:key}rusted key{/}.', 'ROOM');
   say('The word {hl:#3a2a10}{color:#e8d86a}AZATHOTH{/}{/} is carved into the stone.', 'ROOM');
 }
 function execute(v) {
   const cmd = v.trim().toLowerCase();
+  if (run.done) return;
+  if (cmd.startsWith('go ')) return travelTo(cmd.slice(3));
+  if (cmd === 'take key') {
+    if (!run.key && here() === 'vestibule') { run.key = true; say('You pocket the key to the Cells.', 'TAKE'); }
+    else say('There is no key here.', 'TAKE');
+    return hint();
+  }
+  if (cmd === 'read seal') {
+    if (here() !== 'cells') return say('Try the Cells.', 'LOOK');
+    run.seal = true;
+    say('The seal reads “Wear the Eye at the Font.”', 'SEAL');
+    return hint();
+  }
+  if (cmd === 'equip eye') {
+    const i = satchel.slots.findIndex((_, i) => satchel.getItem(i)?.item === 'amulet_eye');
+    if (i >= 0 && !wearing()) {
+      rack.setItem('amulets', 0, 'amulet_eye', 1);
+      satchel.clearSlot(i);
+      say('The Eye opens.', 'GEAR');
+    }
+    return hint();
+  }
   if (cmd === 'look') { room(); return; }
   if (cmd.startsWith('look ')) {
     const noun = cmd.slice(5).trim();
@@ -113,11 +159,13 @@ function execute(v) {
     const part = cmd.slice(8).trim();
     if (body.getPart(part)?.bleed) {
       body.setPart(part, { bleed: false });
+      vitals.chips[0].setValue(74);
+      hint();
       feed.log(`You bind the ${part}. The bleeding stops.`, 'AID');
     } else feed.log('Nothing there is bleeding. Yet.', 'AID');
     return;
   }
-  if (cmd === 'help') { feed.log('Try: look · look <noun> · bandage <part> · or click the lit words.', 'HELP'); return; }
+  if (cmd === 'help') { feed.log('look · take key · go cells · bandage l-arm · read seal · equip eye · go vestibule · go font · go deep', 'HELP'); return; }
   feed.log('The dark does not answer.', 'MUD');
 }
 
@@ -125,9 +173,7 @@ function execute(v) {
 feed.on('linkclick', (e) => {
   EldContextMenu.show([
     { label: `Look at the ${e.text}`, onClick: () => execute(`look ${e.id}`) },
-    { label: `Take the ${e.text}`, onClick: () => feed.log(`The ${e.text} refuses to be owned.`, 'MUD') },
-    { separator: true },
-    { label: `Strike the ${e.text}`, onClick: () => feed.log(`You strike. The ${e.text} abides.`, 'MUD') },
+    ...(e.id === 'key' ? [{ label: 'Take key', onClick: () => execute('take key') }] : []),
   ], e.x, e.y);
 });
 
@@ -177,28 +223,24 @@ engine.layers.background.add(stripBtn);
 // It boots COLD under FROZEN/ASSERT (the ambient-ticker rule — banners and
 // staged wounds hold neither baselines nor settled reads); the suite stages
 // the whole encounter by hand through the same clock. ----
-const SCRIPT = [
-  { at: 4, run: () => { EldNotify.send({ channel: 'banner', title: 'SOMETHING SCRAPES BELOW' }); feed.log('Something scrapes beneath the floor.', 'OMEN'); } },
-  { at: 8, run: () => { body.setPart('l-arm', { damage: 1 }); feed.log('A claw finds your {link:arm}left arm{/}.', 'HURT'); } },
-  { at: 12, run: () => { body.setPart('l-arm', { damage: 2, bleed: true }); feed.log('The arm again — deeper. It {color:#a83232}bleeds{/}. (try: bandage l-arm)', 'HURT'); } },
-  { at: 16, run: () => { EldNotify.send({ channel: 'toast', title: 'The scraping recedes', message: 'For now.' }); } },
-];
-let clock = 0, stage = 0;
-const horrorTick = (dt) => {
-  clock += dt;
-  while (stage < SCRIPT.length && clock >= SCRIPT[stage].at) SCRIPT[stage++].run();
-};
-engine.ticker.add((dt) => { if (!INSTRUMENTED) horrorTick(dt); });
-
-room();
-say('(help lists the words the dark obeys)', 'HELP');
-
-// ---- chrome glue ----
-// the feed's width is GLUED to the lane the worn column leaves free until the
-// user takes the grip (the parked idiom): at 1024×640 a fixed 520 collides with
-// the rack column — the resizable widget is the one that gives way
-// the grip sets feed.userPlaced itself now (was a page-side feedTaken —
-// takeFeed keeps its name so a test driver script's bag API is unchanged)
+function wound() {
+  body.setPart('l-arm', { damage: 2, bleed: true });
+  vitals.chips[0].setValue(41);
+  say('A stone snags your {link:arm}left arm{/}.', 'HURT');
+}
+function restart() {
+  Object.assign(run, { key: false, seal: false, done: false });
+  for (const r of ROOMS) r.here = r.id === 'vestibule';
+  Object.assign(ROOMS.at(-1), { unknown: true, label: '?' });
+  rack.transferAll(satchel);
+  body.setPart('l-arm', { damage: 0, bleed: false });
+  vitals.chips[0].setValue(74);
+  vitals.chips[1].setValue(52);
+  paintChart();
+  exitsLine.setText(nearbyRooms());
+  room();
+  hint();
+}
 window.__mud = { takeFeed: () => { feed.userPlaced = true; }, feed, body,
   rooms: () => ROOMS, roomHit: (id) => (roomHits.find((rh) => rh.room.id === id) || {}).hit,
   ground: () => ground }; // ground: the wheel, declared below ROOMS (lazy)
@@ -325,7 +367,10 @@ layoutRooms();
 function travelTo(id) {
   const room = ROOMS.find((r) => r.id === id);
   const here = ROOMS.find((r) => r.here);
-  if (!room || !here || room === here) return;
+  if (run.done) return;
+  if (!room || !here || room === here) return say(nearbyRooms(), 'MOVE');
+  if (id === 'cells' && !run.key) return say('The Cells need a key from the vestibule.', 'MOVE');
+  if (id === 'deep' && (!run.seal || !wearing() || body.getPart('l-arm').bleed)) return say(nextStep()[1], 'MOVE');
   const linked = WAYS.some(([a, b]) => (a === here.id && b === id) || (b === here.id && a === id));
   if (!linked) { say(`No way leads from ${here.label} to ${room.unknown ? 'there' : room.label}.`, 'MOVE'); return; }
   if (room.unknown) { room.unknown = false; room.label = 'The Deep'; }
@@ -334,6 +379,10 @@ function travelTo(id) {
   paintChart();
   exitsLine.setText(nearbyRooms());
   say(`You walk to {b}${room.label}{/}.`, 'MOVE');
+  if (id === 'cells' && !run.seal) wound();
+  if (id === 'deep') { run.done = true; vitals.chips[1].setValue(100); }
+  execute('look');
+  hint();
 }
 
 // ---- the ground circle: right-click on the stone opens the wheel.
@@ -395,6 +444,8 @@ hud.onLayout = function () {
   }
   feed.setPos(margin, 82);
   chart.setPos(margin, chartY);
+  goal.setPos(chart.x + chart.w + 20, chartY);
+  act.setPos(goal.x, goal.y + goal.h + 8);
   exitsLine.setPos(margin, chart.y + chart.h + 8);
   gearTitle.setPos(gearX, 96);
   woundsTitle.setPos(bodyX, 96);
@@ -406,6 +457,10 @@ hud.onLayout = function () {
 };
 
 // ---- ?assert=1: the in-page kit suite ----
+room();
+hint();
+rack.on('equipchange', hint);
+Object.assign(window.__mud, { execute, run, restart, act });
 if (ASSERT) {
   const results = [];
   let fails = 0;
@@ -493,7 +548,7 @@ if (ASSERT) {
     await settle();
     ok('clicking a linked room walks there and the prose says so',
       ROOMS.find((r) => r.here).id === 'font'
-      && feed.scrollback.entries.length === beforeWalk + 1
+      && feed.scrollback.entries.length > beforeWalk
       && lineText(feed.scrollback.entries[beforeWalk]).includes('You walk to The Font.'));
 
     // the plate labels ride the page's own fitLabel: whole when the name fits the
@@ -514,7 +569,7 @@ if (ASSERT) {
 
     // last: the staged horror raises a banner and a toast — live overlays that
     // must not sit under the audit; the bandage answers through the parser
-    horrorTick(20);
+    wound();
     await settle();
     const wounded = body.getPart('l-arm').bleed === true;
     execute('bandage l-arm');
@@ -561,6 +616,11 @@ if (ASSERT) {
     ok('the map rides an ImageNode that owns its canvas texture',
       chartQuad instanceof ImageNode && chartQuad.texture?.image === chartCanvas && chartQuad._owned === chartQuad.texture);
 
+    restart();
+    for (let i = 0; i < 10 && !run.done; i++) execute(nextStep()[0]);
+    ok('a complete escape using chat commands', run.done && wearing());
+    restart();
+    ok('the key and seal reset', !run.key && !run.seal && !wearing());
     ok('no errors reached the console during the run', window.__errs.length === 0);
 
     const pre = document.createElement('pre');
