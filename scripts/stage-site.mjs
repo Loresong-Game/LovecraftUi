@@ -15,7 +15,7 @@ if (!/^https:\/\/github\.com\/[\w.-]+\/LovecraftUi$/i.test(repo)) {
 const include = ['index.html', '404.html', 'favicon.ico', 'README.md', 'LICENSE',
   'VERSION', 'assets', 'docs', 'examples', 'src', 'types', 'vendor'];
 const files = git('ls-tree', '-r', '--name-only', commit, '--', ...include).split('\n');
-const archive = execFileSync('git', ['archive', '--format=tar', commit, '--', ...include],
+const archive = execFileSync('git', ['-c', 'core.autocrlf=false', 'archive', '--format=tar', commit, '--', ...include],
   { maxBuffer: 128 * 1024 * 1024 });
 const out = mkdtempSync('.site-release-' + rev + '-');
 execFileSync('tar', ['-xf', '-', '-C', out], { input: archive });
@@ -24,7 +24,7 @@ execFileSync('tar', ['-xf', '-', '-C', out], { input: archive });
 // the entry point alone do not propagate through relative ES imports.
 const version = url => url + '?v=' + rev;
 const imports = {};
-for (const file of files.filter(name => name.endsWith('.js'))) {
+for (const file of files.filter(name => /^(src|examples\/shared|vendor)\/.*\.js$/.test(name))) {
   const path = posix.relative('examples', file);
   const key = path.startsWith('../') ? path : './' + path;
   imports[key] = version(key);
